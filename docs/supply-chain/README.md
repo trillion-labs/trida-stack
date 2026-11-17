@@ -87,6 +87,7 @@ recorded hashes additionally detect the history being rewritten under the same r
 | Pinned-commit drift | PR, push | the recorded pin disagreeing with `fetch_kernels.sh` |
 | Action pins | PR, push | a workflow running a GitHub Action from a tag instead of a commit SHA |
 | Dependency advisories | PR, push, weekly | a finding with no unexpired exception, or no report from a GravityOCR lock scan (server or Mac) |
+| Release advisory gate | PR, push, weekly | the release SBOM's own scan (syft + grype over `git archive HEAD`, every lockfile including `uv.lock`) finding something with no exception |
 | Fetch recipe | weekly | the recipe or its integrity check failing, or GravityOCR's SGLang patch no longer applying at its pinned commit |
 | Published model card | weekly | HF licence or visibility disagreeing with `COMPLIANCE.md` §4b |
 | Release SBOM | on release | invalid SBOM, or a finding with no exception |
@@ -189,6 +190,12 @@ Apache-2.0 patch.
   `inference/gravityocr/mac/requirements-lock.txt` (17 packages, Python 3.12 on macOS arm64,
   installed `--no-deps`, wheels only, from PyPI only): the package versions the Gravity app 0.3.4
   bundles, except Pillow, raised to 13.0.0 for its advisories. It is scanned the same way.
+  The MLX package's `inference/zoro-1/mlx/uv.lock` (Python 3.11–3.13) has no pip-audit step; the
+  release advisory gate covers it and every other lock, because it runs the release's scan on
+  each PR, so a new advisory in any lock fails PRs until it is fixed or excepted. v0.2.0 failed
+  at release on that lock (Pillow 12.3.0, filelock 4.0.6, certifi 2026.7.22) before this job
+  existed. The release still scans later, against a newer advisory database, so the two can
+  still disagree; the weekly run narrows that gap.
 - **GravityOCR's Mac engine env is not built in CI.** CI runners are not Apple Silicon Macs.
   `test_gravityocr_mac.py` checks the copied engine (`mac/ocr`) against `mac/VENDORED.sha256` and
   that it imports no torch, torchvision or transformers, but nothing in CI installs the lock or

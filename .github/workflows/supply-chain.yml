@@ -115,6 +115,63 @@ jobs:
           path: audit-*.json
           retention-days: 90
 
+  release-gate:
+    name: Release advisory gate
+    # The same scan release-sbom.yml runs on a tag, run here on every PR and weekly. pip-audit
+    # above reads only the requirements files it is pointed at; syft reads every lock in the
+    # tree (uv.lock included), and so does the release. v0.2.0 passed this workflow and then
+    # failed at release on pins in inference/zoro-1/mlx/uv.lock that nothing here scanned.
+    # It narrows the gap, it doesn't close it: the release scans later, against a newer
+    # advisory database and exceptions that may have expired.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
+      # The release scans `git archive <tag>`; scan `git archive HEAD` so the boundary is
+      # the same: tracked files only, no .git, nothing a previous step wrote.
+      - name: Build the scan tree
+        run: |
+          set -euo pipefail
+          mkdir -p dist/package
+          git archive --format=tar HEAD | tar -x -C dist/package
+      - name: Generate SPDX JSON SBOM
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610  # v0.24.0
+        with:
+          path: dist/package
+          format: spdx-json
+          output-file: dist/scan.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      # As in release-sbom.yml: an empty SBOM would scan clean.
+      - name: Validate SBOM metadata
+        run: |
+          set -euo pipefail
+          jq -e '.spdxVersion and .creationInfo and (.packages | length > 0)' dist/scan.spdx.json > /dev/null
+          echo "SPDX packages: $(jq '.packages | length' dist/scan.spdx.json)"
+      - name: Scan the SBOM
+        uses: anchore/scan-action@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2  # v7.4.0
+        id: scan
+        with:
+          sbom: dist/scan.spdx.json
+          output-format: json
+          fail-build: false
+      - name: Enforce the exception policy
+        env:
+          GRYPE_REPORT: ${{ steps.scan.outputs.json }}
+        run: |
+          set -euo pipefail
+          # check_advisories.py reads a missing report as clean.
+          test -s "$GRYPE_REPORT" || { echo "grype wrote no report"; exit 1; }
+          pip install pyyaml
+          python tools/check_advisories.py --grype "$GRYPE_REPORT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        if: always()
+        with:
+          name: release-gate-${{ github.run_id }}
+          path: ${{ steps.scan.outputs.json }}
+          retention-days: 90
+
   fetch-recipe:
     name: Third-party fetch recipe
     # Needs network and fetches upstream repositories, so it runs weekly rather than
