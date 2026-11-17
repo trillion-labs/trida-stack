@@ -181,9 +181,9 @@ Apache-2.0 patch.
   `inference/gravityocr/sglang/requirements-lock.txt` (177, including SGLang's build
   backend) from the `requirements.in`, `overrides.txt` and `validated-freeze.txt` beside
   it, at a fixed `--exclude-newer` date. Regenerate with the command in each file's header
-  -- the flags matter, since the resolution is platform-specific. Advisory scanning still reads
-  the declared ranges for the first two; the lockfiles exist so the release SBOM describes
-  something real. The GravityOCR lock is scanned as pinned (`pip-audit --no-deps
+  -- the flags matter, since the resolution is platform-specific. pip-audit reads the declared
+  ranges for the first two; the release advisory gate scans the lockfiles themselves, on PRs
+  and at release. The GravityOCR lock is scanned as pinned (`pip-audit --no-deps
   --disable-pip`), since it targets Python 3.12 and CI runs 3.10; that mode skips the
   four `+cu128` builds (torchvision, torchaudio, torchao, torchcodec), which PyPI does not
   carry. The GravityOCR Mac engine env (`serve_mac.py`) has its own lock,
@@ -192,7 +192,8 @@ Apache-2.0 patch.
   bundles, except Pillow, raised to 13.0.0 for its advisories. It is scanned the same way.
   The MLX package's `inference/zoro-1/mlx/uv.lock` (Python 3.11–3.13) has no pip-audit step; the
   release advisory gate covers it and every other lock, because it runs the release's scan on
-  each PR, so a new advisory in any lock fails PRs until it is fixed or excepted. v0.2.0 failed
+  each PR, so a new advisory in any lock fails PRs unless its package already has an exception
+  (`check_advisories.py` matches exceptions by package name, not version). v0.2.0 failed
   at release on that lock (Pillow 12.3.0, filelock 4.0.6, certifi 2026.7.22) before this job
   existed. The release still scans later, against a newer advisory database, so the two can
   still disagree; the weekly run narrows that gap.

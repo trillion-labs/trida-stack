@@ -129,12 +129,19 @@ jobs:
         with:
           persist-credentials: false
       # The release scans `git archive <tag>`; scan `git archive HEAD` so the boundary is
-      # the same: tracked files only, no .git, nothing a previous step wrote.
+      # the same: tracked files only, no .git, nothing a previous step wrote. git archive
+      # honours `export-ignore` in .gitattributes, so check no lockfile or requirements file
+      # was left out: a dropped lock would scan clean here and at release.
       - name: Build the scan tree
         run: |
           set -euo pipefail
           mkdir -p dist/package
           git archive --format=tar HEAD | tar -x -C dist/package
+          missing=0
+          while IFS= read -r f; do
+            [ -f "dist/package/$f" ] || { echo "::error::$f is tracked but not in the scan tree (export-ignore?)"; missing=1; }
+          done < <(git ls-files '*.lock' '*requirements*.txt' '*requirements*.in' 'pyproject.toml' '*/pyproject.toml')
+          [ "$missing" -eq 0 ]
       - name: Generate SPDX JSON SBOM
         uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610  # v0.24.0
         with:

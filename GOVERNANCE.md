@@ -106,7 +106,9 @@ that line is the denominator of our SBOM-coverage metric.
 
 Cutting a release:
 
-1. The change is on `main` and CI is green.
+1. The change is on `main`, and CI and Supply chain (including *Release advisory gate*) are green on
+   the commit being tagged, from a run that day: re-run Supply chain with *Run workflow* if the last run
+   is older, because the advisory database moves.
 2. `CHANGELOG.md` gets the version's entry in its own PR.
 3. A maintainer tags and publishes the release.
 4. The `release: published` event runs
