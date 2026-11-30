@@ -8,7 +8,7 @@ are measured with, and `summary.py` scores the result:
 | BFCL v4 | non-live: simple (Python, Java, JavaScript), multiple, parallel, parallel-multiple | non-live overall accuracy |
 | Ko-AgentBench | L1–L7, all tasks | judge-voted success rate (SR), levels pooled |
 | FunctionChat-Bench | dialog, singlecall, call decision, full sets | mean of the three |
-| τ²-bench | airline, retail, telecom, all tasks, 1 trial | mean reward per domain, then mean of the domains |
+| τ²-bench | airline, retail, telecom, all tasks, 1 trial | mean reward over all tasks of the three domains (task-weighted) |
 
 Each benchmark keeps its own `run_eval.sh` (see its directory); the suite serves the model once and points
 all four at it.
@@ -94,6 +94,10 @@ so one task moves a domain by 2.5–5 points.
 
 `benchmark/tau2/run_eval.sh` also takes `TAU2_SPLIT=train|test` to run one split, and
 `TAU2_TASK_IDS_DIR=<dir>` (files `<domain>.txt`, one task id per line) to run chosen tasks.
+
+The τ² score is task-weighted: tasks passed over all tasks of the three domains (on the test split, out of
+100: airline 20, retail 40, telecom 40), so a domain counts by its number of tasks. `tau2_split_score.py` also
+prints the unweighted mean of the three domain scores for reference.
 
 ## Output
 

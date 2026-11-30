@@ -7,8 +7,10 @@ split; the base set (all tasks, what run_suite.sh runs) includes the train tasks
 so one run is noisy (one task = 2.5 points in retail or telecom, 5 in airline).
 
 usage: python benchmark/agentic/tau2_split_score.py <out_dir> [...] [--split test] [--tau2-dir $SCRATCH/tau2-bench]
-Score = mean reward over the split's tasks per domain (a task without a simulation counts as 0), then the mean
-over the three domains. The last column is the same over all tasks (base).
+Score = mean reward over all the split's tasks of the three domains pooled (task-weighted: each task counts once,
+so a domain counts by its task count; a task without a simulation counts as 0). Per-domain columns are each
+domain's mean reward; "unweighted" is the plain mean of the three domain scores, for reference. The last column is
+the task-weighted score over all tasks (base).
 """
 
 import argparse
@@ -32,10 +34,12 @@ def main():
     )
     a = ap.parse_args()
     spl = os.path.join(a.tau2_dir, "data", "tau2", "domains", "{}", "split_tasks.json")
-    print(f"| run | airline | retail | telecom | tau2 {a.split} mean | base mean |")
-    print("|---|---|---|---|---|---|")
+    print(
+        f"| run | airline | retail | telecom | tau2 {a.split} (task-weighted) | unweighted | base (task-weighted) |"
+    )
+    print("|---|---|---|---|---|---|---|")
     for d in a.dirs:
-        sc, base = [], []
+        sc, base, pooled, pooled_base = [], [], [], []
         for dom in DOMAINS:
             f = f"{d}/tau2_results/trida_{dom}/results.json"
             if not os.path.exists(f):
@@ -48,10 +52,12 @@ def main():
                 rw.setdefault(str(s["task_id"]), []).append(
                     (s.get("reward_info") or {}).get("reward") or 0.0
                 )
-            sc.append(statistics.mean(statistics.mean(rw.get(t, [0.0])) for t in ids))
-            base.append(
-                statistics.mean(statistics.mean(rw.get(str(t["id"]), [0.0])) for t in r["tasks"])
-            )
+            per_task = [statistics.mean(rw.get(t, [0.0])) for t in ids]
+            pooled += per_task
+            sc.append(statistics.mean(per_task))
+            base_task = [statistics.mean(rw.get(str(t["id"]), [0.0])) for t in r["tasks"]]
+            pooled_base += base_task
+            base.append(statistics.mean(base_task))
 
         def fmt(x):
             return "-" if x is None else f"{x:.3f}"
@@ -59,7 +65,8 @@ def main():
         ok = all(x is not None for x in sc)
         print(
             f"| {os.path.basename(d.rstrip('/'))} | {' | '.join(map(fmt, sc))} | "
-            f"{fmt(statistics.mean(sc)) if ok else '-'} | {fmt(statistics.mean(base)) if len(base) == 3 else '-'} |"
+            f"{fmt(statistics.mean(pooled)) if ok else '-'} | {fmt(statistics.mean(sc)) if ok else '-'} | "
+            f"{fmt(statistics.mean(pooled_base)) if len(base) == 3 else '-'} |"
         )
 
 
