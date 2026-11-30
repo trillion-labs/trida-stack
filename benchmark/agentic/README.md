@@ -63,7 +63,7 @@ runs only within one setting.
 
   | Role | Model | Set by |
   |---|---|---|
-  | τ² user simulator | gpt-4o-mini | `USER_LLM` (τ²'s own default is gpt-4.1: `USER_LLM=openrouter/openai/gpt-4.1`) |
+  | τ² user simulator | gpt-4.1 (τ²'s own default) | `USER_LLM` |
   | τ² natural-language assertions (retail) | gpt-4.1 | `TAU2_NL_ASSERTIONS_LLM` (`benchmark/tau2/nl_judge.patch`) |
   | Ko-AgentBench judge | gpt-4.1-mini | `JUDGE` |
   | FunctionChat judge | gpt-4.1 | `$FCBENCH_DIR/config/openai.cfg` |

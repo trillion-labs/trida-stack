@@ -1,7 +1,7 @@
 #!/bin/bash
 # End-to-end tau2-bench eval for Trida-7B: launch the shared Trida server pool (chat route) as the
 # AGENT, run the user-simulated multi-turn conversations, collect rewards. The user simulator is
-# OpenRouter gpt-4o-mini by default, or any OpenAI-compatible model (USER_LLM=openai/<name> plus
+# OpenRouter gpt-4.1 (tau2's own default) by default, or any OpenAI-compatible model (USER_LLM=openai/<name> plus
 # USER_LLM_ARGS with its api_base; see benchmark/agentic/ for the local-simulator setting).
 #
 # tau2 runs --max-concurrency conversations in parallel, each issuing serial agent calls, so the
@@ -9,7 +9,7 @@
 #
 # Env knobs: NUM_GPUS (8), MODEL, PORT, BLOCK_SIZE, THRESHOLD, DOMAINS ("airline retail telecom"),
 #            NUM_TRIALS (1), CONCURRENCY (=NUM_GPUS), NUM_TASKS (cap; optional), TASK_IDS (optional),
-#            USER_LLM (openrouter/openai/gpt-4o-mini), USER_LLM_ARGS (LiteLLM JSON, default T=0),
+#            USER_LLM (openrouter/openai/gpt-4.1), USER_LLM_ARGS (LiteLLM JSON, default T=0),
 #            USER_LLM_ARGS_<domain> (per-domain override, e.g. USER_LLM_ARGS_telecom), SERVED, TAU2_DIR,
 #            AGENT_TEMP (0.0), AGENT_MAX_TOKENS (2048), TAU2_SPLIT (train | test; default base = all tasks),
 #            TAU2_TASK_IDS_DIR (<dir>/<domain>.txt task lists), TAU2_SAVE_PREFIX (trida; unique per concurrent run).
@@ -33,7 +33,7 @@ export POOL_LOG_DIR="$HERE"
 DOMAINS="${DOMAINS:-airline retail telecom}"
 NUM_TRIALS="${NUM_TRIALS:-1}"
 CONCURRENCY="${CONCURRENCY:-$NUM_GPUS}"
-USER_LLM="${USER_LLM:-openrouter/openai/gpt-4o-mini}"   # user simulator on OpenRouter
+USER_LLM="${USER_LLM:-openrouter/openai/gpt-4.1}"       # user simulator on OpenRouter: tau2's own default model
 SERVED="${SERVED:-trida-7b-preview}"                    # LiteLLM agent model label (server ignores it)
 
 [ -d "$TAU2_DIR/.venv" ] || { echo "tau2 not set up; run benchmark/tau2/register_tau2.sh"; exit 1; }

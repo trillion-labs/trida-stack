@@ -11,10 +11,10 @@
 # benchmark/serving/router.py; every benchmark's run_eval.sh then runs against that endpoint (REMOTE_OPENAI_BASE_URL
 # is preset, so they launch no servers of their own).
 #
-# Simulator and judges: by default the tau2 user simulator, the Ko-AgentBench judge and the FunctionChat judge are
-# the benchmarks' API defaults (OpenRouter gpt-4o-mini / gpt-4.1-mini, OpenAI for FunctionChat; keys in .env).
-# SIM_GPUS serves SIM_MODEL (default Qwen/Qwen3.6-35B-A3B) on those GPUs with stock SGLang and uses it for all
-# three. Scores are only comparable between runs with the same simulator and judges.
+# Simulator and judges: by default each benchmark's own model, through OpenRouter (keys in .env): gpt-4.1 for the
+# tau2 user simulator and its NL-assertion judge, gpt-4.1-mini for the Ko-AgentBench judge, gpt-4.1 for the
+# FunctionChat judge. SIM_GPUS serves SIM_MODEL (default Qwen/Qwen3.6-35B-A3B) on those GPUs with stock SGLang and
+# uses it for all of them. Scores are only comparable between runs with the same simulator and judges.
 #
 # Env knobs (defaults = the tracked setting):
 #   MODEL (trillionlabs/Zoro-1)   MODE (self-spec)   GPUS (0,1,2,3,4,5,6,7)   OUT (agentic_out/<tag>_<mode>)   TAG

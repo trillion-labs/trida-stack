@@ -40,7 +40,7 @@ echo "[register] uv sync tau2-bench at $TAU2_DIR (python 3.12; tau2 core + LiteL
 
 echo "[register] verifying tau2 CLI + LiteLLM OpenRouter routing"
 ( cd "$TAU2_DIR" && "$UV" run tau2 --help >/dev/null && \
-  "$UV" run python -c "from litellm import get_llm_provider; m,p,_,_=get_llm_provider('openrouter/openai/gpt-4o-mini'); print('  OK: OpenRouter routing ->', m, 'via', p)" )
+  "$UV" run python -c "from litellm import get_llm_provider; m,p,_,_=get_llm_provider('openrouter/openai/gpt-4.1'); print('  OK: OpenRouter routing ->', m, 'via', p)" )
 
 # 3) key reminders
 KEYSRC=""
