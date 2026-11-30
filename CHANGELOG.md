@@ -41,8 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- The τ² score in `summary.py` and `tau2_split_score.py` is task-weighted (tasks passed over all tasks of the three
-  domains); the unweighted mean of the domain scores is still printed for reference.
+- `tau2_split_score.py` also prints the task-weighted τ² score (tasks passed over all tasks) next to the official
+  plain mean of the domain scores.
 - `benchmark/agentic/`: `run_suite.sh` runs BFCL v4 non-live, Ko-AgentBench L1–L7, FunctionChat-Bench and
   τ²-bench against one checkpoint at the setting our agentic numbers use, with each benchmark's own simulator and
   judges through OpenRouter; `summary.py` and `tau2_split_score.py` score the output.

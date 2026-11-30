@@ -7,8 +7,8 @@ Scores (all as fractions):
   BFCL      non-live overall accuracy (bfcl_score/data_non_live.csv)
   KOAB      judge-voted success rate (SR) over every evaluated task, all levels pooled
   FC        mean of FunctionChat singlecall total, dialog avg(micro) and call-decision total
-  tau2      mean reward over all tasks of airline / retail / telecom pooled (task-weighted); a task without a
-            reward (simulation error, timeout) counts as 0
+  tau2      plain mean of the airline / retail / telecom scores (each the mean reward over its tasks), as the
+            official tau2 leaderboard; a task without a reward (simulation error, timeout) counts as 0
   mean      mean of the four, each benchmark weighted equally
 A benchmark that did not run, or is incomplete, shows "-" and leaves the mean empty.
 """
@@ -54,15 +54,17 @@ def fc(d):
 
 
 def tau2(d):
-    reward, tasks = 0.0, 0
+    out = []
     for dom in DOMAINS:
         p = f"{d}/tau2_results/trida_{dom}/results.json"
         if not os.path.exists(p):
             return None
         r = json.load(open(p))
-        reward += sum((s.get("reward_info") or {}).get("reward") or 0.0 for s in r["simulations"])
-        tasks += len(r["tasks"])
-    return reward / tasks
+        out.append(
+            sum((s.get("reward_info") or {}).get("reward") or 0.0 for s in r["simulations"])
+            / len(r["tasks"])
+        )
+    return statistics.mean(out)
 
 
 def row(d):
@@ -75,7 +77,7 @@ def main():
     dirs = sys.argv[1:]
     if not dirs:
         sys.exit(__doc__)
-    print("| run | BFCL non-live | Ko-AgentBench | FunctionChat | tau2 (task-weighted) | mean |")
+    print("| run | BFCL non-live | Ko-AgentBench | FunctionChat | tau2 (3-domain avg) | mean |")
     print("|---|---|---|---|---|---|")
     for d in dirs:
         r = row(d)
