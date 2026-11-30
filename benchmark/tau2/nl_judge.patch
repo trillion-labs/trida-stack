@@ -1,0 +1,19 @@
+diff --git a/src/tau2/config.py b/src/tau2/config.py
+index d8a8ace..65ee1f4 100644
+--- a/src/tau2/config.py
++++ b/src/tau2/config.py
+@@ -21,9 +21,12 @@ DEFAULT_LLM_TEMPERATURE_USER = 0.0
+ DEFAULT_LLM_ARGS_AGENT = {"temperature": DEFAULT_LLM_TEMPERATURE_AGENT}
+ DEFAULT_LLM_ARGS_USER = {"temperature": DEFAULT_LLM_TEMPERATURE_USER}
+ 
+-DEFAULT_LLM_NL_ASSERTIONS = "gpt-4.1-2025-04-14"
++# trida-stack: TAU2_NL_ASSERTIONS_LLM / TAU2_NL_ASSERTIONS_LLM_ARGS (LiteLLM model id / JSON args) route the
++# NL-assertion judge elsewhere, e.g. openrouter/openai/gpt-4.1; unset keeps the default (OpenAI gpt-4.1).
++DEFAULT_LLM_NL_ASSERTIONS = __import__("os").environ.get("TAU2_NL_ASSERTIONS_LLM") or "gpt-4.1-2025-04-14"
+ DEFAULT_LLM_NL_ASSERTIONS_TEMPERATURE = 0.0
+-DEFAULT_LLM_NL_ASSERTIONS_ARGS = {"temperature": DEFAULT_LLM_NL_ASSERTIONS_TEMPERATURE}
++DEFAULT_LLM_NL_ASSERTIONS_ARGS = {"temperature": DEFAULT_LLM_NL_ASSERTIONS_TEMPERATURE,
++                                  **__import__("json").loads(__import__("os").environ.get("TAU2_NL_ASSERTIONS_LLM_ARGS") or "{}")}
+ 
+ DEFAULT_LLM_ENV_INTERFACE = "gpt-4.1-2025-04-14"
+ DEFAULT_LLM_ENV_INTERFACE_TEMPERATURE = 0.0

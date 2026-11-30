@@ -33,6 +33,12 @@ MODEL=/path/to/ckpt MODE=causal bash benchmark/agentic/run_suite.sh
 SIM_GPUS=6,7 GPUS=0,1,2,3,4,5 bash benchmark/agentic/run_suite.sh     # local simulator + judges on GPUs 6,7
 BENCHES="bfcl tau2" bash benchmark/agentic/run_suite.sh               # a subset
 
+# one benchmark each (same serving and settings as the suite; same env knobs)
+bash benchmark/agentic/run_bfcl.sh            # BFCL v4 non-live
+bash benchmark/agentic/run_koab.sh            # Ko-AgentBench L1-L7
+bash benchmark/agentic/run_functionchat.sh    # FunctionChat-Bench
+bash benchmark/agentic/run_tau2.sh            # tau2-bench
+
 python benchmark/agentic/summary.py agentic_out/<tag>_<mode> [...]     # BFCL / KOAB / FC / tau2 / mean
 python benchmark/agentic/tau2_split_score.py agentic_out/<tag>_<mode>  # tau2 on the test split
 ```
@@ -53,8 +59,18 @@ runs only within one setting.
   settings in the dllm config (`SS_CFG`, default `zoro1_self_spec_b15_g8_pp15.yaml`) and ignores the request's.
 - **Budgets:** Ko-AgentBench 32,768 tokens per call, 1,200 s timeout, 8 tasks at a time; τ² 16,384 tokens per
   agent turn, 1,200 s per simulation, 16 conversations at a time.
-- **Simulator and judges:** with `SIM_GPUS`, Qwen3.6-35B-A3B on those GPUs is the τ² user simulator and the
-  Ko-AgentBench and FunctionChat judge. The simulator runs at temperature 0 with thinking off, except in
+- **Simulator and judges (default, API):** each benchmark's own judge, reached through OpenRouter.
+
+  | Role | Model | Set by |
+  |---|---|---|
+  | τ² user simulator | gpt-4o-mini | `USER_LLM` (τ²'s own default is gpt-4.1: `USER_LLM=openrouter/openai/gpt-4.1`) |
+  | τ² natural-language assertions (retail) | gpt-4.1 | `TAU2_NL_ASSERTIONS_LLM` (`benchmark/tau2/nl_judge.patch`) |
+  | Ko-AgentBench judge | gpt-4.1-mini | `JUDGE` |
+  | FunctionChat judge | gpt-4.1 | `$FCBENCH_DIR/config/openai.cfg` |
+
+  BFCL has no LLM judge.
+- **Simulator and judges (local):** with `SIM_GPUS`, Qwen3.6-35B-A3B on those GPUs is the τ² user simulator and the
+  Ko-AgentBench, FunctionChat and τ² natural-language judge. The simulator runs at temperature 0 with thinking off, except in
   telecom (`SIM_USER_THINK_DOMAINS`). Thinking off, it never ends telecom conversations and loops on goodbyes
   until the step limit, which scores 0. Thinking on in retail, turns take minutes and hit the timeout.
   The simulator also needs `--tool-call-parser`: τ²'s telecom user calls tools of its own.

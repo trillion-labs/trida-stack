@@ -52,7 +52,9 @@ DOMAINS="mock" NUM_TASKS=2 NUM_GPUS=1 bash benchmark/tau2/run_eval.sh
 Env knobs: `NUM_GPUS`, `MODEL` (default `trillionlabs/Trida-7B-Preview`), `DOMAINS`
 (`airline retail telecom`), `NUM_TRIALS` (1), `CONCURRENCY` (=`NUM_GPUS`), `NUM_TASKS`/`TASK_IDS`
 (cap scope — telecom has thousands of tasks), `USER_LLM` (`openrouter/openai/gpt-4o-mini`),
-`USER_LLM_ARGS` / `USER_LLM_ARGS_<domain>` (LiteLLM JSON for the simulator), `AGENT_TEMP` (0.0),
+`USER_LLM_ARGS` / `USER_LLM_ARGS_<domain>` (LiteLLM JSON for the simulator), `TAU2_NL_ASSERTIONS_LLM` /
+`TAU2_NL_ASSERTIONS_LLM_ARGS` (judge of retail's natural-language assertions; default `openrouter/openai/gpt-4.1`
+with an OpenRouter simulator; needs `nl_judge.patch`, which `register_tau2.sh` applies), `AGENT_TEMP` (0.0),
 `AGENT_MAX_TOKENS` (2048), `TAU2_SPLIT` (`train` | `test`; default all tasks), `TAU2_TASK_IDS_DIR`
 (`<domain>.txt` task lists), `TAU2_SAVE_PREFIX` (`trida`; make it unique when two runs share a tau2
 checkout, or they resume and overwrite each other's simulations), `SERVED`, `PORT`, `BLOCK_SIZE`,

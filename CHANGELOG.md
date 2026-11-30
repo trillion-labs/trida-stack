@@ -55,6 +55,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   load (a KV-slot leak when a decode step held only new prompts, and an out-of-memory error when several new
   prompts were prefilled in one step). New config `zoro1_self_spec_b15_g8_pp15.yaml` (presence penalty 1.5),
   the agentic suite's default in self-spec.
+- `benchmark/agentic/run_bfcl.sh`, `run_koab.sh`, `run_functionchat.sh`, `run_tau2.sh`: one benchmark each, with
+  the suite's serving and settings.
+- τ²-bench: `register_tau2.sh` pins tau2-bench to `1901a30` (it cloned the latest commit before) and applies
+  `nl_judge.patch`, so `TAU2_NL_ASSERTIONS_LLM` can route the natural-language-assertion judge (retail; upstream
+  hard-codes OpenAI gpt-4.1). With an OpenRouter simulator, `run_eval.sh` sends it to OpenRouter gpt-4.1.
 - Ko-AgentBench runner: a local judge (`KOAB_JUDGE_BASE`). FunctionChat: a judge config file per run
   (`FC_JUDGE_CFG`) whose `base_url` is honoured. BFCL handler: `TRIDA_BFCL_SAMPLING` sampling override.
 - Experimental stock vLLM decision serving at `/v1/systemone`, with one model,

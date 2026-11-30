@@ -43,6 +43,10 @@ case "$USER_LLM" in openrouter/*)
 esac
 # USER_LLM_ARGS: LiteLLM args for the user simulator (JSON); a local simulator passes api_base/api_key here
 UARGS="${USER_LLM_ARGS:-}"; [ -n "$UARGS" ] || UARGS='{"temperature":0.0}'
+# NL-assertion judge (retail): tau2's own judge model, gpt-4.1, reached through OpenRouter when the simulator is
+# (needs nl_judge.patch, applied by register_tau2.sh). Never through OPENAI_API_BASE: callers that point it at the
+# agent endpoint would have the evaluated model grade itself.
+case "$USER_LLM" in openrouter/*) export TAU2_NL_ASSERTIONS_LLM="${TAU2_NL_ASSERTIONS_LLM:-openrouter/openai/gpt-4.1}" ;; esac
 export TAU2_DATA_DIR="${TAU2_DATA_DIR:-$TAU2_DIR/data}"   # domains load from here; sims written here
 
 source "$REPO/benchmark/serving/pool.sh"

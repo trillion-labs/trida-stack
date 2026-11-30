@@ -22,7 +22,8 @@
 #                   1.5; needs the backend built by inference/zoro-1/sglang/build_backend.sh)
 #   FORCE_SAMPLING  causal: JSON sampling forced on every request by the router (default: T 1.0, top-p 0.95,
 #                   top-k 20, min-p 0, presence penalty 1.5); set to {} to pass each benchmark's own settings
-#   BENCHES         subset of "bfcl koab fc tau2" (all four)
+#   BENCHES         subset of "bfcl koab fc tau2" (all four); run_bfcl.sh / run_koab.sh / run_functionchat.sh /
+#                   run_tau2.sh run one each. Runs that share OUT replace only their own benchmark's results.
 #   SIM_GPUS SIM_MODEL SIM_NAME SIM_PORT SIM_PYTHON SIM_USER_THINK_DOMAINS (telecom)
 #   SGLANG_PYTHON   interpreter with the diffusion-serving SGLang (inference/zoro-1/sglang/README.md)
 #   ROUTER_PYTHON   interpreter with fastapi + httpx + uvicorn (default: SGLANG_PYTHON)
@@ -85,6 +86,8 @@ if [ -n "${SIM_GPUS:-}" ]; then
     export USER_LLM="openai/$SIM_NAME" USER_LLM_ARGS="$(_ua false)"
     for _d in ${SIM_USER_THINK_DOMAINS-telecom}; do export "USER_LLM_ARGS_$_d=$(_ua true)"; done
     export JUDGE="openai/$SIM_NAME" KOAB_JUDGE_BASE="http://127.0.0.1:$SIM_PORT/v1"
+    export TAU2_NL_ASSERTIONS_LLM="openai/$SIM_NAME" \
+        TAU2_NL_ASSERTIONS_LLM_ARGS="{\"api_base\":\"http://127.0.0.1:$SIM_PORT/v1\",\"api_key\":\"EMPTY\"}"
     export FC_JUDGE_CFG="$OUT/fc_judge.cfg"   # read by FunctionChat-Bench with local_judge.patch applied
     printf '{"api_type": "openai", "api_key": "EMPTY", "base_url": "http://127.0.0.1:%s/v1", "api_version": "%s", "temperature": 0.1, "max_tokens": 8192, "n": 3}\n' \
         "$SIM_PORT" "$SIM_NAME" > "$FC_JUDGE_CFG"
@@ -143,7 +146,7 @@ if [[ $BENCHES == *" bfcl "* ]]; then
     run BFCL env BFCL_PROJECT_ROOT="$OUT/bfcl_project" MODEL="$BFCL_MODEL" CKPT="$MODEL" TRIDA_CKPT="$MODEL" \
         CATEGORIES="${BFCL_CATS:-simple_python,simple_java,simple_javascript,multiple,parallel,parallel_multiple}" \
         BFCL_THREADS=32 bash "$B/bfcl_v4/run_eval.sh"
-    cp -r "$OUT/bfcl_project/score" "$OUT/bfcl_score" 2>/dev/null || true
+    rm -rf "$OUT/bfcl_score"; cp -r "$OUT/bfcl_project/score" "$OUT/bfcl_score" 2>/dev/null || true
 fi
 
 # ---- Ko-AgentBench L1-L7 ----
@@ -154,14 +157,14 @@ if [[ $BENCHES == *" koab "* ]]; then
     rm -rf "$B/ko_agentbench/reports"
     run KOAB env SERVED="$SERVED" LEVELS="${KOAB_LEVELS:-L1,L2,L3,L4,L5,L6,L7}" KOAB_CONCURRENCY=8 KOAB_TIMEOUT=1200 \
         KOAB_MAX_TOKENS=32768 bash "$B/ko_agentbench/run_eval.sh"
-    cp -r "$B/ko_agentbench/reports" "$OUT/koab_reports" 2>/dev/null || true
+    rm -rf "$OUT/koab_reports"; cp -r "$B/ko_agentbench/reports" "$OUT/koab_reports" 2>/dev/null || true
 fi
 
 # ---- FunctionChat-Bench (dialog, singlecall, call decision; full sets) ----
 if [[ $BENCHES == *" fc "* ]]; then
     rm -rf "$B/functionchat/output"
     run FUNCTIONCHAT env MODEL="$SERVED" SUBSETS="dialog singlecall common" bash "$B/functionchat/run_eval.sh"
-    cp -r "$B/functionchat/output" "$OUT/fc_output" 2>/dev/null || true
+    rm -rf "$OUT/fc_output"; cp -r "$B/functionchat/output" "$OUT/fc_output" 2>/dev/null || true
 fi
 
 # ---- tau2-bench, all tasks of the three domains, 1 trial ----
