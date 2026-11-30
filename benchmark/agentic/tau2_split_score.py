@@ -10,6 +10,7 @@ usage: python benchmark/agentic/tau2_split_score.py <out_dir> [...] [--split tes
 Score = mean reward over the split's tasks per domain (a task without a simulation counts as 0), then the mean
 over the three domains. The last column is the same over all tasks (base).
 """
+
 import argparse
 import json
 import os
@@ -19,11 +20,16 @@ DOMAINS = ("airline", "retail", "telecom")
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("dirs", nargs="+")
     ap.add_argument("--split", default="test")
-    ap.add_argument("--tau2-dir", default=os.environ.get("TAU2_DIR") or os.path.join(os.environ.get("SCRATCH", "."),
-                                                                                     "tau2-bench"))
+    ap.add_argument(
+        "--tau2-dir",
+        default=os.environ.get("TAU2_DIR")
+        or os.path.join(os.environ.get("SCRATCH", "."), "tau2-bench"),
+    )
     a = ap.parse_args()
     spl = os.path.join(a.tau2_dir, "data", "tau2", "domains", "{}", "split_tasks.json")
     print(f"| run | airline | retail | telecom | tau2 {a.split} mean | base mean |")
@@ -39,16 +45,22 @@ def main():
             ids = set(map(str, json.load(open(spl.format(dom)))[a.split]))
             rw = {}
             for s in r["simulations"]:
-                rw.setdefault(str(s["task_id"]), []).append((s.get("reward_info") or {}).get("reward") or 0.0)
+                rw.setdefault(str(s["task_id"]), []).append(
+                    (s.get("reward_info") or {}).get("reward") or 0.0
+                )
             sc.append(statistics.mean(statistics.mean(rw.get(t, [0.0])) for t in ids))
-            base.append(statistics.mean(statistics.mean(rw.get(str(t["id"]), [0.0])) for t in r["tasks"]))
+            base.append(
+                statistics.mean(statistics.mean(rw.get(str(t["id"]), [0.0])) for t in r["tasks"])
+            )
 
         def fmt(x):
             return "-" if x is None else f"{x:.3f}"
 
         ok = all(x is not None for x in sc)
-        print(f"| {os.path.basename(d.rstrip('/'))} | {' | '.join(map(fmt, sc))} | "
-              f"{fmt(statistics.mean(sc)) if ok else '-'} | {fmt(statistics.mean(base)) if len(base) == 3 else '-'} |")
+        print(
+            f"| {os.path.basename(d.rstrip('/'))} | {' | '.join(map(fmt, sc))} | "
+            f"{fmt(statistics.mean(sc)) if ok else '-'} | {fmt(statistics.mean(base)) if len(base) == 3 else '-'} |"
+        )
 
 
 if __name__ == "__main__":

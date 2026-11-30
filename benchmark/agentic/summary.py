@@ -12,6 +12,7 @@ Scores (all as fractions):
   mean      mean of the four, each benchmark weighted equally
 A benchmark that did not run, or is incomplete, shows "-" and leaves the mean empty.
 """
+
 import csv
 import glob
 import json
@@ -43,8 +44,11 @@ def fc(d):
     if not ps:
         return None
     s = json.load(open(ps[0]))
-    parts = [s.get("singlecall_score", {}).get("total_pass_rate"), s.get("dialog_score", {}).get("avg(micro)"),
-             s.get("calldecision_score", {}).get("total_pass_rate")]
+    parts = [
+        s.get("singlecall_score", {}).get("total_pass_rate"),
+        s.get("dialog_score", {}).get("avg(micro)"),
+        s.get("calldecision_score", {}).get("total_pass_rate"),
+    ]
     parts = [x for x in parts if x is not None]
     return statistics.mean(parts) if len(parts) == 3 else None
 
@@ -56,7 +60,10 @@ def tau2(d):
         if not os.path.exists(p):
             return None
         r = json.load(open(p))
-        out.append(sum((s.get("reward_info") or {}).get("reward") or 0.0 for s in r["simulations"]) / len(r["tasks"]))
+        out.append(
+            sum((s.get("reward_info") or {}).get("reward") or 0.0 for s in r["simulations"])
+            / len(r["tasks"])
+        )
     return statistics.mean(out)
 
 
@@ -78,8 +85,10 @@ def main():
         def f(x):
             return f"{x:.3f}" if x is not None else "-"
 
-        print(f"| {os.path.basename(d.rstrip('/'))} | {f(r['BFCL'])} | {f(r['KOAB'])} | {f(r['FC'])} | "
-              f"{f(r['tau2'])} | {f(r['mean'])} |")
+        print(
+            f"| {os.path.basename(d.rstrip('/'))} | {f(r['BFCL'])} | {f(r['KOAB'])} | {f(r['FC'])} | "
+            f"{f(r['tau2'])} | {f(r['mean'])} |"
+        )
 
 
 if __name__ == "__main__":
