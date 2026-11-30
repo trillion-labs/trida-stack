@@ -8,9 +8,16 @@ round-robin, failing over to a healthy replica on error/non-2xx/non-JSON.
 
 Usage:
     python router.py --port 8000 --upstreams http://localhost:8001,http://localhost:8002,...
+
+ROUTER_FORCE_SAMPLING (optional): a JSON object whose fields overwrite every request's sampling settings, e.g.
+    '{"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0, "presence_penalty": 1.5, "repetition_penalty": 1.0}'
+Used to run all benchmarks under one sampling setting regardless of what each client sends. Unset: bodies pass through.
 """
 import argparse
+import asyncio
 import itertools
+import json
+import os
 import threading
 
 import httpx
@@ -28,14 +35,42 @@ def parse_args():
     return p.parse_args()
 
 
-def build_app(upstreams, timeout):
+def build_app(upstreams, timeout, health_interval=10.0):
     cycle = itertools.cycle(upstreams)
     lock = threading.Lock()
     client = httpx.AsyncClient(timeout=timeout)
     app = FastAPI()
+    # A wedged replica (scheduler stuck, socket still open) never errors, so failover alone can't
+    # catch it: every request routed there hangs until the client times out. Poll /health and skip
+    # replicas that don't answer; if none answer, fall back to trying all of them.
+    healthy = set(upstreams)
+
+    async def health_loop():
+        async with httpx.AsyncClient(timeout=5.0) as hc:
+            while True:
+                for up in upstreams:
+                    try:
+                        ok = (await hc.get(f"{up}/health")).status_code == 200
+                    except Exception:
+                        ok = False
+                    if ok and up not in healthy:
+                        print(f"[router] {up} healthy again", flush=True)
+                        healthy.add(up)
+                    elif not ok and up in healthy:
+                        print(f"[router] {up} failed health check; skipping it", flush=True)
+                        healthy.discard(up)
+                await asyncio.sleep(health_interval)
+
+    @app.on_event("startup")
+    async def start_health_loop():
+        asyncio.create_task(health_loop())
 
     def next_upstream():
         with lock:
+            for _ in range(len(upstreams)):
+                up = next(cycle)
+                if up in healthy or not healthy:
+                    return up
             return next(cycle)
 
     @app.get("/v1/models")
@@ -45,9 +80,20 @@ def build_app(upstreams, timeout):
 
     @app.get("/health")
     async def health():
-        return {"status": "ok", "upstreams": upstreams}
+        return {"status": "ok", "upstreams": upstreams, "healthy": sorted(healthy)}
+
+    force = json.loads(os.environ.get("ROUTER_FORCE_SAMPLING") or "{}")
+    if force:
+        print(f"[router] forcing sampling params on every request: {force}", flush=True)
 
     async def proxy(path: str, body: bytes):
+        if force:
+            try:
+                d = json.loads(body)
+                d.update(force)
+                body = json.dumps(d).encode()
+            except Exception:
+                pass
         last_err = None
         # Try replicas round-robin, failing over to a healthy one if a replica errors, returns
         # non-2xx (e.g. OOM), or sends a non-JSON body — so one bad replica doesn't 500 the request.

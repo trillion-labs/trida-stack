@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `benchmark/bfcl_v4/run_eval.sh` no longer launches a second set of server replicas after `launch_pool`
+  (it did so even when `REMOTE_OPENAI_BASE_URL` pointed at a running endpoint). `BFCL_PROJECT_ROOT` and
+  `BFCL_THREADS` can now be set from outside.
+- `benchmark/serving/router.py` polls each replica's `/health` and skips replicas that stop answering (a hung
+  scheduler never errors, so failover alone did not catch it). `ROUTER_FORCE_SAMPLING` (JSON) overrides the
+  sampling settings of every request.
+- `benchmark/serving/pool.sh`: the startup chat self-check allows 4,096 tokens (`SELFCHECK_MAX_TOKENS`); 512
+  could be spent entirely on reasoning and fail a healthy server.
+- Ko-AgentBench and FunctionChat-Bench setup now patch those checkouts (`trida_eval.patch`,
+  `local_judge.patch`). `ko_agentbench/run_eval.sh` passes `--concurrency`, which upstream Ko-AgentBench
+  does not have, so earlier setups failed at the first run.
 - `inference/gravityocr/serve_mac.py` no longer needs the Gravity app: it runs the MLX engine copied into
   `inference/gravityocr/mac/ocr`, in a venv `mac/setup.sh` builds. **Breaking** for the command from #86:
   `--gravity-app` is replaced by `--engine` (a directory holding the `ocr` package; pass
@@ -31,6 +42,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `benchmark/agentic/`: `run_suite.sh` runs BFCL v4 non-live, Ko-AgentBench L1–L7, FunctionChat-Bench and
+  τ²-bench against one checkpoint at the setting our agentic numbers use, optionally with a local user
+  simulator and judges (`SIM_GPUS`); `summary.py` and `tau2_split_score.py` score the output.
+- τ²-bench runner: any OpenAI-compatible user simulator (`USER_LLM_ARGS`, per domain with
+  `USER_LLM_ARGS_<domain>`), train/test splits (`TAU2_SPLIT`), task lists (`TAU2_TASK_IDS_DIR`), `AGENT_TEMP`,
+  and `TAU2_SAVE_PREFIX` so two runs sharing a checkout do not overwrite each other's simulations.
+- Ko-AgentBench runner: a local judge (`KOAB_JUDGE_BASE`). FunctionChat: a judge config file per run
+  (`FC_JUDGE_CFG`) whose `base_url` is honoured. BFCL handler: `TRIDA_BFCL_SAMPLING` sampling override.
 - Experimental stock vLLM decision serving at `/v1/systemone`, with one model,
   request-indexed hidden-state capture, shared reasoning/usage and disconnect cleanup.
   `/v1/decide` remains a deprecated alias; existing parity and latency limits are documented.

@@ -3,7 +3,9 @@
 # (benchmark/serving/), point BFCL at it, generate + evaluate, collect scores. Runs interactively
 # on a GPU node or from sbatch.
 #
-# Env knobs: NUM_GPUS (default 8), CATEGORIES, MODEL, THRESHOLD, BLOCK_SIZE, PORT.
+# Env knobs: NUM_GPUS (default 8), CATEGORIES, MODEL, THRESHOLD, BLOCK_SIZE, PORT, BFCL_THREADS
+#            (default 2 x NUM_GPUS), TRIDA_BFCL_SAMPLING (JSON sampling override, see trida_handler.py).
+# REMOTE_OPENAI_BASE_URL already set (e.g. by benchmark/agentic/run_suite.sh): use that endpoint, launch nothing.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -18,49 +20,17 @@ export TOKENIZERS_PARALLELISM=false
 NUM_GPUS="${NUM_GPUS:-8}"
 MODEL="${MODEL:-trillionlabs/Trida-7B-Preview}"   # BFCL-registered key + served-name
 CKPT="${CKPT:-$MODEL}"                            # weights to load (a local BD checkpoint dir)
-SERVE_PY="${SERVE_PY:-$HERE/serve_trida_openai.py}"
 # "all scoring except web_search": non_live (simple/multiple/parallel/irrelevance) + live + multi_turn + agentic memory
 CATEGORIES="${CATEGORIES:-non_live,live,multi_turn,memory}"
 
 # BFCL writes result/ and score/ under BFCL_PROJECT_ROOT — keep them under this dir.
-export BFCL_PROJECT_ROOT="$HERE"
+export BFCL_PROJECT_ROOT="${BFCL_PROJECT_ROOT:-$HERE}"
 export REMOTE_OPENAI_API_KEY="EMPTY"
 export REMOTE_OPENAI_TOKENIZER_PATH="${REMOTE_OPENAI_TOKENIZER_PATH:-$CKPT}"
 
 source "$REPO/benchmark/serving/pool.sh"
-launch_pool                                     # exports REMOTE_OPENAI_BASE_URL
+launch_pool                                     # exports REMOTE_OPENAI_BASE_URL (skipped if already set)
 trap cleanup_pool EXIT
-
-echo "[run] launching $NUM_GPUS Trida replicas + router on :$PORT"
-UPSTREAMS=""
-for i in $(seq 0 $((NUM_GPUS-1))); do
-    rport=$((PORT + 1 + i))
-    CUDA_VISIBLE_DEVICES=$i "$PY" "$SERVE_PY" \
-        --model "$CKPT" --served-name "$MODEL" --device cuda:0 --port "$rport" \
-        --block-size "$BLOCK_SIZE" --threshold "$THRESHOLD" ${EXTRA_SERVE_ARGS:-} \
-        > "$HERE/replica_${i}.log" 2>&1 &
-    PIDS+=($!)
-    UPSTREAMS="${UPSTREAMS:+$UPSTREAMS,}http://localhost:${rport}"
-done
-"$PY" "$HERE/router.py" --port "$PORT" --upstreams "$UPSTREAMS" > "$HERE/router.log" 2>&1 &
-PIDS+=($!)
-
-echo "[run] waiting for replicas to load (model init ~minutes)..."
-for i in $(seq 0 $((NUM_GPUS-1))); do
-    rport=$((PORT + 1 + i))
-    pid=${PIDS[$i]}
-    ready=0
-    for _ in $(seq 1 240); do   # up to ~20 min
-        if ! kill -0 "$pid" 2>/dev/null; then
-            echo "replica $i (pid $pid) died during startup; log tail:"; tail -30 "$HERE/replica_${i}.log"; exit 1
-        fi
-        curl -sf "http://localhost:${rport}/health" >/dev/null 2>&1 && { ready=1; break; }
-        sleep 5
-    done
-    [ "$ready" = 1 ] || { echo "replica $i not ready in time; log tail:"; tail -30 "$HERE/replica_${i}.log"; exit 1; }
-    echo "[run] replica $i ready"
-done
-curl -sf "http://localhost:${PORT}/v1/models" >/dev/null || { echo "router not ready"; exit 1; }
 
 # One-shot self-check before the (long) BFCL run: a tool-calling prompt must return non-empty text.
 echo "[run] server self-check..."
@@ -80,7 +50,7 @@ assert txt.strip(), "empty completion"
 PYCHK
 
 echo "[run] bfcl generate — model=$MODEL categories=$CATEGORIES"
-"$BFCL" generate --model "$MODEL" --test-category "$CATEGORIES" --skip-server-setup --num-threads "$((NUM_GPUS*2))"
+"$BFCL" generate --model "$MODEL" --test-category "$CATEGORIES" --skip-server-setup --num-threads "${BFCL_THREADS:-$((NUM_GPUS*2))}"
 
 echo "[run] bfcl evaluate"
 "$BFCL" evaluate --model "$MODEL" --test-category "$CATEGORIES"

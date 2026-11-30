@@ -58,6 +58,25 @@ class TridaFCHandler(QwenFCHandler):
         super().__init__(model_name, temperature, registry_name, is_fc_model, dtype=dtype, **kwargs)
         # Trida uses the same tool/tokenizer format as Qwen; keep the HF name for tokenizer loading.
         self.model_name_huggingface = model_name
+        # Optional sampling override, e.g. TRIDA_BFCL_SAMPLING='{"temperature": 1.0, "top_k": 20, "top_p": 0.95}'
+        # to score at the self-spec config's settings (BFCL itself always requests temperature 0.001).
+        self._sampling = json.loads(os.environ.get("TRIDA_BFCL_SAMPLING") or "{}")
+        if "temperature" in self._sampling:
+            self.temperature = self._sampling["temperature"]
+
+    @override
+    def _query_prompting(self, inference_data):
+        extra = {k: v for k, v in self._sampling.items() if k != "temperature"}
+        if extra and not getattr(self.client.completions, "_trida_patched", False):
+            create = self.client.completions.create
+
+            def create_with_sampling(**kw):
+                kw["extra_body"] = {**(kw.get("extra_body") or {}), **extra}
+                return create(**kw)
+
+            self.client.completions.create = create_with_sampling
+            self.client.completions._trida_patched = True
+        return super()._query_prompting(inference_data)
 
     @override
     def _format_prompt(self, messages, function):
