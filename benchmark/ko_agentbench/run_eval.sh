@@ -4,10 +4,9 @@
 #
 # Ko-AgentBench is SEQUENTIAL (one model call at a time), so one replica suffices (NUM_GPUS default
 # 1). Tools are cache-backed (--cache-mode read → no external API keys). The judge is routed through
-# the openrouter/ prefix so it hits OpenRouter (not the local Trida endpoint), unless KOAB_JUDGE_BASE
-# points it at a local OpenAI-compatible judge (then JUDGE=openai/<served name>).
+# the openrouter/ prefix so it hits OpenRouter (not the local Trida endpoint).
 #
-# Env knobs: NUM_GPUS (1), MODEL, PORT, BLOCK_SIZE, THRESHOLD, LEVELS, SERVED, JUDGE, KOAB_JUDGE_BASE, KOAB_DIR.
+# Env knobs: NUM_GPUS (1), MODEL, PORT, BLOCK_SIZE, THRESHOLD, LEVELS, SERVED, JUDGE, KOAB_DIR.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -44,11 +43,9 @@ echo "[run] === stage 1: run trajectories (levels=$LEVELS) ==="
     uv run run_benchmark_with_logging.py --levels "$LEVELS" --model "openai/$SERVED" --cache-mode read \
       --timeout "${KOAB_TIMEOUT:-1200}" --concurrency "${KOAB_CONCURRENCY:-8}" )   # 8-way concurrent -> uses 8 replicas; high per-call timeout for the slow reasoning model
 
-# Stage 2 — score. Default judge: OpenRouter (no OPENAI_API_BASE here, so openrouter/ routing is used).
+# Stage 2 — score (judge via OpenRouter; no OPENAI_API_BASE here so openrouter/ routing is used).
 echo "[run] === stage 2: evaluate (judge=$JUDGE) ==="
-# KOAB_JUDGE_BASE: OpenAI-compatible base URL of a local judge (JUDGE=openai/<served name>)
-JENV=(); [ -n "${KOAB_JUDGE_BASE:-}" ] && JENV=(env OPENAI_API_BASE="$KOAB_JUDGE_BASE" OPENAI_API_KEY=EMPTY)
-( cd "$KOAB_DIR" && "${JENV[@]}" uv run evaluate_model_run.py --date "$DATE" --model "openai/$SERVED" \
+( cd "$KOAB_DIR" && uv run evaluate_model_run.py --date "$DATE" --model "openai/$SERVED" \
     --judge-models "$JUDGE" --levels "$LEVELS" --format all )
 
 # Collect the report.

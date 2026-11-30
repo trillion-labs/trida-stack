@@ -1,8 +1,7 @@
 #!/bin/bash
 # End-to-end tau2-bench eval for Trida-7B: launch the shared Trida server pool (chat route) as the
 # AGENT, run the user-simulated multi-turn conversations, collect rewards. The user simulator is
-# OpenRouter gpt-4.1 (tau2's own default) by default, or any OpenAI-compatible model (USER_LLM=openai/<name> plus
-# USER_LLM_ARGS with its api_base; see benchmark/agentic/ for the local-simulator setting).
+# OpenRouter gpt-4.1 (tau2's own default).
 #
 # tau2 runs --max-concurrency conversations in parallel, each issuing serial agent calls, so the
 # agent pool benefits from data-parallel replicas — CONCURRENCY defaults to NUM_GPUS.
@@ -41,7 +40,7 @@ case "$USER_LLM" in openrouter/*)
   [ -n "${OPENROUTER_API_KEY:-}" ] || { echo "OPENROUTER_API_KEY not set (needed for the user simulator); add it to $REPO/.env"; exit 1; }
   export OPENROUTER_API_KEY ;;
 esac
-# USER_LLM_ARGS: LiteLLM args for the user simulator (JSON); a local simulator passes api_base/api_key here
+# USER_LLM_ARGS: LiteLLM args for the user simulator (JSON)
 UARGS="${USER_LLM_ARGS:-}"; [ -n "$UARGS" ] || UARGS='{"temperature":0.0}'
 # NL-assertion judge (retail): tau2's own judge model, gpt-4.1, reached through OpenRouter when the simulator is
 # (needs nl_judge.patch, applied by register_tau2.sh). Never through OPENAI_API_BASE: callers that point it at the

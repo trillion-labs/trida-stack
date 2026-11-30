@@ -5,16 +5,14 @@
 #
 #   bash benchmark/agentic/run_suite.sh                                    # Zoro-1, self-spec, GPUs 0-7
 #   MODEL=/path/to/ckpt MODE=causal bash benchmark/agentic/run_suite.sh
-#   SIM_GPUS=6,7 GPUS=0,1,2,3,4,5 bash benchmark/agentic/run_suite.sh      # local user simulator + judges
 #
 # Serving: one SGLang replica of inference/zoro-1/serve.py per GPU in GPUS (MODE causal | self-spec) behind
 # benchmark/serving/router.py; every benchmark's run_eval.sh then runs against that endpoint (REMOTE_OPENAI_BASE_URL
 # is preset, so they launch no servers of their own).
 #
-# Simulator and judges: by default each benchmark's own model, through OpenRouter (keys in .env): gpt-4.1 for the
-# tau2 user simulator and its NL-assertion judge, gpt-4.1-mini for the Ko-AgentBench judge, gpt-4.1 for the
-# FunctionChat judge. SIM_GPUS serves SIM_MODEL (default Qwen/Qwen3.6-35B-A3B) on those GPUs with stock SGLang and
-# uses it for all of them. Scores are only comparable between runs with the same simulator and judges.
+# Simulator and judges: each benchmark's own model, always through OpenRouter (OPENROUTER_API_KEY in .env): gpt-4.1
+# for the tau2 user simulator and its NL-assertion judge, gpt-4.1-mini for the Ko-AgentBench judge, gpt-4.1 for the
+# FunctionChat judge. No local judge: scores are only comparable between runs with the same simulator and judges.
 #
 # Env knobs (defaults = the tracked setting):
 #   MODEL (trillionlabs/Zoro-1)   MODE (self-spec)   GPUS (0,1,2,3,4,5,6,7)   OUT (agentic_out/<tag>_<mode>)   TAG
@@ -24,7 +22,6 @@
 #                   top-k 20, min-p 0, presence penalty 1.5); set to {} to pass each benchmark's own settings
 #   BENCHES         subset of "bfcl koab fc tau2" (all four); run_bfcl.sh / run_koab.sh / run_functionchat.sh /
 #                   run_tau2.sh run one each. Runs that share OUT replace only their own benchmark's results.
-#   SIM_GPUS SIM_MODEL SIM_NAME SIM_PORT SIM_PYTHON SIM_USER_THINK_DOMAINS (telecom)
 #   SGLANG_PYTHON   interpreter with the diffusion-serving SGLang (inference/zoro-1/sglang/README.md)
 #   ROUTER_PYTHON   interpreter with fastapi + httpx + uvicorn (default: SGLANG_PYTHON)
 #   TAU2_DIR KOAB_DIR FCBENCH_DIR   benchmark checkouts (default $SCRATCH/<name>), set up by their register_*.sh
@@ -68,31 +65,6 @@ wait_health() {  # $1 url, $2 pid, $3 log, $4 tries (10 s each)
     echo "=== HEALTH TIMEOUT ($1) ==="; tail -n 40 "$3"; exit 1
 }
 
-# ---- local user simulator + judges (optional) ----
-if [ -n "${SIM_GPUS:-}" ]; then
-    SIM_MODEL="${SIM_MODEL:-Qwen/Qwen3.6-35B-A3B}"; SIM_NAME="${SIM_NAME:-qwen3.6-35b-a3b}"
-    SIM_PORT="${SIM_PORT:-30600}"; SIM_PYTHON="${SIM_PYTHON:-$SGLANG_PYTHON}"
-    read -r -a _sg <<< "${SIM_GPUS//,/ }"
-    # --tool-call-parser: tau2's telecom user calls tools of its own; without the parser they come back as plain text
-    CUDA_VISIBLE_DEVICES=$(IFS=,; echo "${_sg[*]}") "$SIM_PYTHON" -m sglang.launch_server --model-path "$SIM_MODEL" \
-        --served-model-name "$SIM_NAME" --port "$SIM_PORT" --tp "${#_sg[@]}" --context-length 65536 \
-        --mem-fraction-static 0.85 --reasoning-parser qwen3 --tool-call-parser qwen3_coder --disable-custom-all-reduce \
-        > "$OUT/sim_server.log" 2>&1 &
-    SIM_PID=$!; PIDS+=("$SIM_PID")
-    # The simulator runs at T=0 with thinking off, except in SIM_USER_THINK_DOMAINS (default telecom): with thinking
-    # off it never ends a telecom conversation with ###STOP### and loops on goodbyes until max_steps (reward 0); with
-    # thinking on in retail, turns take minutes and hit the simulation timeout.
-    _ua() { echo "{\"temperature\":0.0,\"api_base\":\"http://127.0.0.1:$SIM_PORT/v1\",\"api_key\":\"EMPTY\",\"extra_body\":{\"chat_template_kwargs\":{\"enable_thinking\":$1}}}"; }
-    export USER_LLM="openai/$SIM_NAME" USER_LLM_ARGS="$(_ua false)"
-    for _d in ${SIM_USER_THINK_DOMAINS-telecom}; do export "USER_LLM_ARGS_$_d=$(_ua true)"; done
-    export JUDGE="openai/$SIM_NAME" KOAB_JUDGE_BASE="http://127.0.0.1:$SIM_PORT/v1"
-    export TAU2_NL_ASSERTIONS_LLM="openai/$SIM_NAME" \
-        TAU2_NL_ASSERTIONS_LLM_ARGS="{\"api_base\":\"http://127.0.0.1:$SIM_PORT/v1\",\"api_key\":\"EMPTY\"}"
-    export FC_JUDGE_CFG="$OUT/fc_judge.cfg"   # read by FunctionChat-Bench with local_judge.patch applied
-    printf '{"api_type": "openai", "api_key": "EMPTY", "base_url": "http://127.0.0.1:%s/v1", "api_version": "%s", "temperature": 0.1, "max_tokens": 8192, "n": 3}\n' \
-        "$SIM_PORT" "$SIM_NAME" > "$FC_JUDGE_CFG"
-fi
-
 # ---- agent replicas: one per GPU; the first one alone, so it shapes the checkpoint for SGLang once ----
 SS_CFG="${SS_CFG:-$REPO/inference/zoro-1/configs/zoro1_self_spec_b15_g8_pp15.yaml}"
 if [ "$MODE" = self-spec ] && grep -Eq '^presence_penalty: *[0-9.]*[1-9]' "$SS_CFG"; then
@@ -121,7 +93,6 @@ done
 for i in "${!GPUS[@]}"; do
     g=${GPUS[$i]}; wait_health "http://127.0.0.1:$((BASE_PORT + g))" "${PIDS[$((i + ${#PIDS[@]} - ${#GPUS[@]}))]}" "$OUT/server_g$g.log" 120
 done
-[ -n "${SIM_GPUS:-}" ] && wait_health "http://127.0.0.1:$SIM_PORT" "$SIM_PID" "$OUT/sim_server.log" 120
 echo "[suite] ${#GPUS[@]} replicas healthy"
 
 # ---- router ----

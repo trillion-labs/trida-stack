@@ -17,8 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sampling settings of every request.
 - `benchmark/serving/pool.sh`: the startup chat self-check allows 4,096 tokens (`SELFCHECK_MAX_TOKENS`); 512
   could be spent entirely on reasoning and fail a healthy server.
-- Ko-AgentBench and FunctionChat-Bench setup now patch those checkouts (`trida_eval.patch`,
-  `local_judge.patch`). `ko_agentbench/run_eval.sh` passes `--concurrency`, which upstream Ko-AgentBench
+- Ko-AgentBench and FunctionChat-Bench setup now patch those checkouts (`trida_eval.patch` in each). `ko_agentbench/run_eval.sh` passes `--concurrency`, which upstream Ko-AgentBench
   does not have, so earlier setups failed at the first run.
 - `inference/gravityocr/serve_mac.py` no longer needs the Gravity app: it runs the MLX engine copied into
   `inference/gravityocr/mac/ocr`, in a venv `mac/setup.sh` builds. **Breaking** for the command from #86:
@@ -43,8 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `benchmark/agentic/`: `run_suite.sh` runs BFCL v4 non-live, Ko-AgentBench L1–L7, FunctionChat-Bench and
-  τ²-bench against one checkpoint at the setting our agentic numbers use, optionally with a local user
-  simulator and judges (`SIM_GPUS`); `summary.py` and `tau2_split_score.py` score the output.
+  τ²-bench against one checkpoint at the setting our agentic numbers use, with each benchmark's own simulator and
+  judges through OpenRouter; `summary.py` and `tau2_split_score.py` score the output.
 - τ²-bench runner: any OpenAI-compatible user simulator (`USER_LLM_ARGS`, per domain with
   `USER_LLM_ARGS_<domain>`), train/test splits (`TAU2_SPLIT`), task lists (`TAU2_TASK_IDS_DIR`), `AGENT_TEMP`,
   and `TAU2_SAVE_PREFIX` so two runs sharing a checkout do not overwrite each other's simulations.
@@ -62,8 +61,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - τ²-bench: `register_tau2.sh` pins tau2-bench to `1901a30` (it cloned the latest commit before) and applies
   `nl_judge.patch`, so `TAU2_NL_ASSERTIONS_LLM` can route the natural-language-assertion judge (retail; upstream
   hard-codes OpenAI gpt-4.1). With an OpenRouter simulator, `run_eval.sh` sends it to OpenRouter gpt-4.1.
-- Ko-AgentBench runner: a local judge (`KOAB_JUDGE_BASE`). FunctionChat: a judge config file per run
-  (`FC_JUDGE_CFG`) whose `base_url` is honoured. BFCL handler: `TRIDA_BFCL_SAMPLING` sampling override.
+- FunctionChat: the judge config's `base_url` is honoured, so the gpt-4.1 judge can run through OpenRouter, and
+  `FC_JUDGE_CFG` picks the config file per run. BFCL handler: `TRIDA_BFCL_SAMPLING` sampling override.
 - Experimental stock vLLM decision serving at `/v1/systemone`, with one model,
   request-indexed hidden-state capture, shared reasoning/usage and disconnect cleanup.
   `/v1/decide` remains a deprecated alias; existing parity and latency limits are documented.

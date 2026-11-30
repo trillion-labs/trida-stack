@@ -26,16 +26,17 @@ fi
 echo "[register] installing FunctionChat requirements into $FC_VENV"
 "$UV" pip install --python "$FC_PY" -r "$FCBENCH_DIR/requirements.txt" >/dev/null
 
-# local_judge.patch (Apache-2.0 FunctionChat-Bench, our changes): FC_JUDGE_CFG picks the judge config file and
-# the OpenAI judge honours its base_url (a local OpenAI-compatible judge), 300 s timeouts for reasoning models, 8 threads,
+# trida_eval.patch (Apache-2.0 FunctionChat-Bench, our changes): the OpenAI judge honours the config's base_url (so the
+# gpt-4.1 judge can go through OpenRouter; upstream always calls api.openai.com), FC_JUDGE_CFG picks the config
+# file, 300 s timeouts for reasoning models, 8 threads,
 # '/' in model names kept out of output paths, and two crash guards (empty subset, cached-complete rerun).
-PATCH="$HERE/local_judge.patch"
+PATCH="$HERE/trida_eval.patch"
 if git -C "$FCBENCH_DIR" apply --reverse --check "$PATCH" 2>/dev/null; then
-    echo "[register] local_judge.patch already applied"
+    echo "[register] trida_eval.patch already applied"
 elif git -C "$FCBENCH_DIR" apply --check "$PATCH" 2>/dev/null; then
-    git -C "$FCBENCH_DIR" apply "$PATCH"; echo "[register] applied local_judge.patch"
+    git -C "$FCBENCH_DIR" apply "$PATCH"; echo "[register] applied trida_eval.patch"
 else
-    echo "[register] WARNING: local_judge.patch does not apply to $FCBENCH_DIR (FC_JUDGE_CFG / local judge unavailable)"
+    echo "[register] WARNING: trida_eval.patch does not apply to $FCBENCH_DIR (the judge cannot go through OpenRouter)"
 fi
 
 echo "[register] verifying imports..."

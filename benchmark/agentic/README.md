@@ -21,16 +21,17 @@ all four at it.
    `benchmark/bfcl_v4/register_bfcl.sh`, `benchmark/ko_agentbench/register_ko_agentbench.sh`,
    `benchmark/functionchat/register_functionchat.sh`, `benchmark/tau2/register_tau2.sh`.
    The Ko-AgentBench and FunctionChat scripts apply small patches to those benchmarks
-   (`trida_eval.patch`, `local_judge.patch`); the scripts say what each one changes.
-3. API keys in `.env`, unless you use the local simulator below: `OPENROUTER_API_KEY` (τ² user simulator,
-   Ko-AgentBench judge) and the FunctionChat judge's key in `$FCBENCH_DIR/config/openai.cfg`.
+   (both named `trida_eval.patch`); the scripts say what each one changes.
+3. OpenRouter API key (every simulator and judge goes through OpenRouter): `OPENROUTER_API_KEY` in this repo's
+   `.env` (τ² simulator and judge) and in `$KOAB_DIR/.env` (Ko-AgentBench judge), and in
+   `$FCBENCH_DIR/config/openai.cfg` for the FunctionChat judge:
+   `{"api_type": "openai", "api_key": "<key>", "base_url": "https://openrouter.ai/api/v1", "api_version": "openai/gpt-4.1", "temperature": 0.1, "max_tokens": 32768, "n": 3}`.
 
 ## Run
 
 ```bash
 bash benchmark/agentic/run_suite.sh                                   # trillionlabs/Zoro-1, self-spec, GPUs 0-7
 MODEL=/path/to/ckpt MODE=causal bash benchmark/agentic/run_suite.sh
-SIM_GPUS=6,7 GPUS=0,1,2,3,4,5 bash benchmark/agentic/run_suite.sh     # local simulator + judges on GPUs 6,7
 BENCHES="bfcl tau2" bash benchmark/agentic/run_suite.sh               # a subset
 
 # one benchmark each (same serving and settings as the suite; same env knobs)
@@ -59,7 +60,7 @@ runs only within one setting.
   settings in the dllm config (`SS_CFG`, default `zoro1_self_spec_b15_g8_pp15.yaml`) and ignores the request's.
 - **Budgets:** Ko-AgentBench 32,768 tokens per call, 1,200 s timeout, 8 tasks at a time; τ² 16,384 tokens per
   agent turn, 1,200 s per simulation, 16 conversations at a time.
-- **Simulator and judges (default, API):** each benchmark's own judge, reached through OpenRouter.
+- **Simulator and judges:** each benchmark's own model, always through OpenRouter; no local judge.
 
   | Role | Model | Set by |
   |---|---|---|
@@ -69,15 +70,9 @@ runs only within one setting.
   | FunctionChat judge | gpt-4.1 | `$FCBENCH_DIR/config/openai.cfg` |
 
   BFCL has no LLM judge.
-- **Simulator and judges (local):** with `SIM_GPUS`, Qwen3.6-35B-A3B on those GPUs is the τ² user simulator and the
-  Ko-AgentBench, FunctionChat and τ² natural-language judge. The simulator runs at temperature 0 with thinking off, except in
-  telecom (`SIM_USER_THINK_DOMAINS`). Thinking off, it never ends telecom conversations and loops on goodbyes
-  until the step limit, which scores 0. Thinking on in retail, turns take minutes and hit the timeout.
-  The simulator also needs `--tool-call-parser`: τ²'s telecom user calls tools of its own.
-
-The simulator changes τ² scores a lot. The same checkpoint scored 0.65 / 0.55 / 0.85 (airline / retail /
-telecom, test split) with OpenRouter gpt-4o-mini and 0.45 / 0.73 / 0.35 with an earlier local setup that
-lacked the two simulator fixes above. Report which simulator and judges a number came from.
+The simulator changes τ² scores a lot: the same checkpoint scored 0.65 / 0.55 / 0.85 (airline / retail /
+telecom, test split) with gpt-4o-mini as the simulator, and differently with other simulators. Report which
+simulator and judges a number came from.
 
 ### Self-spec needs the patched backend
 

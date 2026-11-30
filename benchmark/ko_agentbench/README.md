@@ -26,8 +26,7 @@ suffices (`NUM_GPUS=1`).
 
 Judge defaults to `openrouter/openai/gpt-4.1-mini` — the `openrouter/` prefix routes scoring to
 OpenRouter (via `KOAB_DIR/.env`'s `OPENROUTER_API_KEY`), so it does **not** hit the local Trida
-endpoint. `OPENAI_API_BASE` is scoped to the run stage only. For a local judge, set
-`KOAB_JUDGE_BASE=http://…/v1` and `JUDGE=openai/<served name>` (`benchmark/agentic/` does this).
+endpoint. `OPENAI_API_BASE` is scoped to the run stage only.
 
 `register_ko_agentbench.sh` applies `trida_eval.patch` to the Ko-AgentBench checkout: the
 `--concurrency` flag `run_eval.sh` passes, `KOAB_MAX_TOKENS` / `KOAB_TEMPERATURE` / `KOAB_LLM_TIMEOUT`

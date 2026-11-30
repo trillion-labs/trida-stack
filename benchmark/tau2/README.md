@@ -16,11 +16,7 @@ LLM **agent** (customer-service rep following a domain policy, calling tools) an
   is used (`CONCURRENCY` defaults to `NUM_GPUS`).
 - **User simulator = OpenRouter** by default (`--user-llm openrouter/…`, `OPENROUTER_API_KEY`) — kept
   separate from the agent so only the agent hits the local server (agent routing lives in
-  `--agent-llm-args` `api_base`, not global env). Any OpenAI-compatible model works too:
-  `USER_LLM=openai/<name>` with `USER_LLM_ARGS='{"temperature":0.0,"api_base":"http://…/v1","api_key":"EMPTY"}'`,
-  and `USER_LLM_ARGS_<domain>` overrides it for one domain. `benchmark/agentic/` sets up a local
-  simulator this way; its README explains the settings it needs (a tool-call parser, thinking on in
-  telecom only).
+  `--agent-llm-args` `api_base`, not global env). The simulator model is `USER_LLM` (default `openrouter/openai/gpt-4.1`, tau2's own default).
 - tau2-bench is a stock upstream checkout (no patching); only the run harness lives here.
 
 ## Venvs / keys
