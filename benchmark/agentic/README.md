@@ -15,7 +15,8 @@ all four at it.
 
 ## Before the first run
 
-1. Build the diffusion-serving SGLang backend: `inference/zoro-1/sglang/README.md`.
+1. Build the diffusion-serving SGLang backend: `bash inference/zoro-1/sglang/build_backend.sh`, then
+   `export SGLANG_PYTHON=<the interpreter it prints>` (details: `inference/zoro-1/sglang/README.md`).
 2. Set up each benchmark checkout (default `$SCRATCH/<name>`) with its register script:
    `benchmark/bfcl_v4/register_bfcl.sh`, `benchmark/ko_agentbench/register_ko_agentbench.sh`,
    `benchmark/functionchat/register_functionchat.sh`, `benchmark/tau2/register_tau2.sh`.
@@ -49,7 +50,7 @@ runs only within one setting.
 - **Sampling:** temperature 1.0, top-p 0.95, top-k 20, min-p 0, **presence penalty 1.5**, for every benchmark.
   In `MODE=causal` the router forces these on every request (`FORCE_SAMPLING`), overriding what each benchmark
   sends (BFCL asks for 0.001, FunctionChat 0.1, τ² 0). In `MODE=self-spec` the server samples with the
-  settings in the dllm config (`SS_CFG`) and ignores the request's.
+  settings in the dllm config (`SS_CFG`, default `zoro1_self_spec_b15_g8_pp15.yaml`) and ignores the request's.
 - **Budgets:** Ko-AgentBench 32,768 tokens per call, 1,200 s timeout, 8 tasks at a time; τ² 16,384 tokens per
   agent turn, 1,200 s per simulation, 16 conversations at a time.
 - **Simulator and judges:** with `SIM_GPUS`, Qwen3.6-35B-A3B on those GPUs is the τ² user simulator and the
@@ -62,13 +63,16 @@ The simulator changes τ² scores a lot. The same checkpoint scored 0.65 / 0.55 
 telecom, test split) with OpenRouter gpt-4o-mini and 0.45 / 0.73 / 0.35 with an earlier local setup that
 lacked the two simulator fixes above. Report which simulator and judges a number came from.
 
-### Known gap: presence penalty under self-spec
+### Self-spec needs the patched backend
 
 Without a presence penalty the model can repeat the same tool call in a loop, which costs most in
-Ko-AgentBench (0.846 without vs 0.890 with, causal, same checkpoint). The diffusion backend built from
-`inference/zoro-1/sglang/two_stream_diffusion.patch` does not apply penalties in self-spec decoding yet, and
-`zoro1_self_spec_b15_g8.yaml` sets none. Until that lands, use `MODE=causal` (the router forces the penalty)
-to reproduce numbers measured with it.
+Ko-AgentBench (0.846 without vs 0.890 with, causal, same checkpoint). In self-spec the penalty comes from the
+dllm config (`zoro1_self_spec_b15_g8_pp15.yaml`, the suite's default `SS_CFG`) and is applied by
+`inference/zoro-1/sglang/self_spec_eval_fixes.patch`. The same patch fixes two ways the servers died under
+long multi-turn load (mostly in τ²): a leak of KV-cache slots when a decode step held only new prompts, and an
+out-of-memory error when several new prompts were prefilled in one step. Build the backend with
+`inference/zoro-1/sglang/build_backend.sh`, which applies both patches. `run_suite.sh` refuses to run self-spec
+with a penalty on a backend without the patch, which would otherwise ignore it silently.
 
 ## τ² splits
 

@@ -1,0 +1,288 @@
+diff --git a/eval/sglang/srt/dllm/algorithm/hybrid_diffusion_self_spec.py b/eval/sglang/srt/dllm/algorithm/hybrid_diffusion_self_spec.py
+index fae2b24..963d05d 100644
+--- a/eval/sglang/srt/dllm/algorithm/hybrid_diffusion_self_spec.py
++++ b/eval/sglang/srt/dllm/algorithm/hybrid_diffusion_self_spec.py
+@@ -57,7 +57,7 @@ from sglang.srt.dllm.config import (
+     DllmConfig,
+     SelfSpecVariant,
+ )
+-from sglang.srt.layers.logits_processor import LogitsProcessorOutput
++from sglang.srt.layers.logits_processor import LogitsProcessorOutput, dllm_presence_buffers
+ from sglang.srt.model_executor.forward_batch_info import ForwardBatch
+ from sglang.srt.model_executor.model_runner import ModelRunner
+ 
+@@ -221,6 +221,20 @@ class HybridDiffusionSelfSpec(DllmAlgorithm):
+             f"block_size={expected_blk}, got {self.block_size}"
+         )
+         self.temperature: float = config.algorithm_config.get("temperature", 1.0)
++        # Presence penalty (server-wide, like temperature): subtracted from the raw
++        # logit of every token this request has already generated, before top-k/top-p,
++        # on verify, clean-sample and draft rows alike. Needs SGLANG_DLLM_PRESENCE_PAIRS>0
++        # (capacity of the graph-safe (row, token) buffer in logits_processor).
++        self.presence_penalty: float = float(
++            config.algorithm_config.get("presence_penalty", 0.0)
++        )
++        self._gen_tokens: Dict[int, set] = {}
++        self._presence_bufs = None  # fetched lazily (the LM head allocates it at model load)
++        if self.presence_penalty > 0 and int(os.getenv("SGLANG_DLLM_PRESENCE_ROWS", "0")) <= 0:
++            raise RuntimeError(
++                "presence_penalty > 0 needs SGLANG_DLLM_PRESENCE_ROWS > 0 (>= max running "
++                "requests x block_size, e.g. 512) so the penalty matrix exists before graph capture"
++            )
+         self.top_k: int = config.algorithm_config.get("top_k", 50)
+         self.top_p: float = config.algorithm_config.get("top_p", 0.95)
+         self.confidence_threshold: float = config.algorithm_config.get(
+@@ -417,6 +431,8 @@ class HybridDiffusionSelfSpec(DllmAlgorithm):
+             "logits_rows_consumed": 0,
+             "logits_rows_verify": 0,
+             "logits_rows_sample": 0,
++            "presence_pairs": 0,
++            "presence_truncated_forwards": 0,
+         }
+         self._timing = {
+             "phase1_classify": 0.0,
+@@ -483,6 +499,7 @@ class HybridDiffusionSelfSpec(DllmAlgorithm):
+         self._spec_draft_probs.pop(req_pool_idx, None)
+         self._force_next_token.pop(req_pool_idx, None)
+         self._mamba_track_commit_info.pop(req_pool_idx, None)
++        self._gen_tokens.pop(req_pool_idx, None)
+ 
+     def _write_trace_records(
+         self,
+@@ -642,6 +659,41 @@ class HybridDiffusionSelfSpec(DllmAlgorithm):
+         forward_batch.lora_segment_lens_cpu = segment_lens
+         model_runner.lora_manager.prepare_lora_batch(forward_batch)
+ 
++    def _presence(self):
++        if self.presence_penalty <= 0:
++            return None
++        if self._presence_bufs is None:
++            self._presence_bufs = dllm_presence_buffers()
++        return self._presence_bufs
++
++    def _clear_presence(self) -> None:
++        b = self._presence()
++        if b is not None and b["used"]:
++            b["bias"][b["rows"], b["toks"]] = 0
++            b["used"] = 0
++
++    def _fill_presence(self, groups) -> None:
++        """groups: list of (rows, token_set). Sets bias[row, tok] = presence_penalty for every pair."""
++        self._clear_presence()
++        b = self._presence()
++        rows_parts, tok_parts = [], []
++        nrows = b["bias"].shape[0]
++        for rows, toks in groups:
++            rows = [r for r in rows if r < nrows]
++            if not toks or not rows:
++                continue
++            t = torch.tensor(sorted(toks), dtype=torch.long)
++            rows_parts.append(torch.tensor(rows, dtype=torch.long).repeat_interleave(len(t)))
++            tok_parts.append(t.repeat(len(rows)))
++        if not rows_parts:
++            return
++        dev = b["bias"].device
++        r = torch.cat(rows_parts).to(dev, non_blocking=True)
++        t = torch.cat(tok_parts).to(dev, non_blocking=True)
++        b["bias"][r, t] = self.presence_penalty
++        b["rows"], b["toks"], b["used"] = r, t, r.numel()
++        self._stats["presence_pairs"] += r.numel()
++
+     def run(
+         self,
+         model_runner: ModelRunner,
+@@ -729,6 +781,10 @@ class HybridDiffusionSelfSpec(DllmAlgorithm):
+             forward_batch.dllm_top_k = self.top_k
+             forward_batch.dllm_top_p = self.top_p
+             forward_batch.dllm_temperature = self.temperature
++            if self._presence() is not None:
++                self._clear_presence()
++                for bid in range(batch_size):
++                    self._gen_tokens.pop(req_pool_indices_cpu[bid], None)
+             out = model_runner.forward(forward_batch, pp_proxy_tensors=None)
+             forward_batch.dllm_return_argmax_only = False
+             forward_batch.dllm_return_topk_probs = False
+@@ -924,6 +980,31 @@ class HybridDiffusionSelfSpec(DllmAlgorithm):
+         forward_batch.dllm_top_k = self.top_k
+         forward_batch.dllm_top_p = self.top_p
+         forward_batch.dllm_temperature = self.temperature
++        if self._presence() is not None:
++            _disc = 1 if self.variant in (
++                SelfSpecVariant.BD_CAUSAL, SelfSpecVariant.BD_BIDIR,
++            ) else 0
++            _groups = []
++            for bid in range(batch_size):
++                rpx = req_pool_indices_cpu[bid]
++                if is_prefill[bid]:
++                    self._gen_tokens.pop(rpx, None)  # a new request owns this slot
++                    continue
++                gen = self._gen_tokens.get(rpx, set())
++                base = base_offsets[bid]
++                if case_types[bid] == 'V':
++                    sp = old_specs[bid]
++                    # row base+si scores spec si given everything before it
++                    for si in range(len(sp)):
++                        _groups.append(([base + si], gen | set(sp[:si])))
++                    clean = base + len(sp)
++                    ctx = gen | set(sp)
++                else:
++                    clean = base
++                    t0 = t0_tokens[bid]
++                    ctx = gen | ({t0} if t0 is not None and t0 != self.mask_id else set())
++                _groups.append(([clean] + [clean + j + _disc for j in range(1, 1 + num_masks)], ctx))
++            self._fill_presence(_groups)
+         out = model_runner.forward(forward_batch, pp_proxy_tensors=None)
+         forward_batch.dllm_force_causal = False
+         forward_batch.dllm_force_bidir_mask = False
+@@ -1705,6 +1786,8 @@ class HybridDiffusionSelfSpec(DllmAlgorithm):
+                         })
+ 
+             next_token_ids_list.append(output_tokens)
++            if self.presence_penalty > 0:
++                self._gen_tokens.setdefault(rpx, set()).update(output_tokens)
+             self._dllm_write_override[rpx] = dllm_tokens
+             self._advance_override[rpx] = adv
+             self._kv_trim_info[rpx] = {
+diff --git a/eval/sglang/srt/dllm/mixin/scheduler.py b/eval/sglang/srt/dllm/mixin/scheduler.py
+index 889b524..410b985 100644
+--- a/eval/sglang/srt/dllm/mixin/scheduler.py
++++ b/eval/sglang/srt/dllm/mixin/scheduler.py
+@@ -112,13 +112,21 @@ class SchedulerDllmMixin:
+         if kv_gpu_parts:
+             self.token_to_kv_pool_allocator.free(torch.cat(kv_gpu_parts))
+ 
++        # A step where every request is an inline prefill emits no tokens at all, and the algorithm may return an
++        # empty next_token_ids list instead of one empty list per request. That must still run the inline-prefill
++        # branch below (cache_unfinished_req advances prefix_indices); breaking out here left prefix_indices behind,
++        # so every following step re-allocated the same prompt chunks and leaked the previous slots until the KV pool
++        # was exhausted (self-spec tau2 server deaths, 2026-11-26).
++        _ntok = result.next_token_ids or []
+         for idx in range(batch.batch_size()):
+-            if not result.next_token_ids:
+-                break
+-
+             req = batch.reqs[idx]
+             req_pool_idx = req.req_pool_idx
+-            raw = result.next_token_ids[idx]
++            if idx >= len(_ntok):
++                if not getattr(req, "_inline_prefill", False):
++                    continue
++                raw = []
++            else:
++                raw = _ntok[idx]
+             next_token_ids = raw if isinstance(raw, list) else raw.tolist()
+ 
+             is_inline_pf = getattr(req, "_inline_prefill", False)
+@@ -234,7 +242,8 @@ class SchedulerDllmMixin:
+                 # HybridDiffusionSelfSpec emits per-req list[int] (variable accept_len);
+                 # the in-place LowConfidence / JointThreshold path emits a
+                 # Tensor of shape (bs, block_size). Accept both.
+-                tok = result.next_token_ids[idx]
++                _all = result.next_token_ids
++                tok = _all[idx] if _all is not None and idx < len(_all) else []
+                 next_token_ids = tok if isinstance(tok, list) else tok.tolist()
+                 new_tokens = len(next_token_ids)
+ 
+@@ -558,6 +567,17 @@ class SchedulerDllmMixin:
+             max_absorb_tokens,
+             max(0, self.token_to_kv_pool_allocator.available_size() - current_bs * self.dllm_config.block_size),
+         )
++        # Requests absorbed on earlier steps keep prefilling one chunk per step, so their chunks share this
++        # step's budget. Without this, k overlapping absorbs put k * chunk prefill rows in one forward and the
++        # fp32 full-vocab logits for them (rows x vocab x 4 B, ~4 GB per 4096-row chunk) OOM the GPU.
++        in_flight = 0
++        for r in batch.reqs:
++            if getattr(r, "_inline_prefill", False):
++                rem = len(r.origin_input_ids) - len(r.prefix_indices)
++                if rem > 0:
++                    chunk = getattr(r, "_inline_prefill_max_tokens", None)
++                    in_flight += min(rem, int(chunk)) if chunk is not None else rem
++        max_absorb_tokens -= in_flight
+         if max_absorb_tokens <= 0:
+             return
+         req_pool_avail = self.req_to_token_pool.available_size()
+diff --git a/eval/sglang/srt/layers/logits_processor.py b/eval/sglang/srt/layers/logits_processor.py
+index 260c233..9ec16ad 100644
+--- a/eval/sglang/srt/layers/logits_processor.py
++++ b/eval/sglang/srt/layers/logits_processor.py
+@@ -64,6 +64,47 @@ _DLLM_TOPK_DENSE_MAX_ROWS = int(os.getenv("SGLANG_DLLM_TOPK_DENSE_MAX_ROWS", "64
+ 
+ _is_npu = is_npu()
+ 
++# ── dLLM presence penalty (self-spec) ─────────────────────────────────────
++# A dense [rows, vocab] penalty matrix subtracted from the raw LM-head logits before
++# the sparse top-k/top-p step. Allocated once, before CUDA-graph capture, so captured
++# graphs read whatever the self-spec algorithm scattered into it before each replay
++# (the algorithm writes only the (row, token) cells it needs and zeroes them afterwards).
++# SGLANG_DLLM_PRESENCE_ROWS = 0 (default) disables the feature and adds no work.
++_DLLM_PRESENCE_ROWS = int(os.getenv("SGLANG_DLLM_PRESENCE_ROWS", "0"))
++_DLLM_PRESENCE_BUFS: Optional[Dict[str, Any]] = None
++
++
++def dllm_presence_buffers(vocab_size: Optional[int] = None) -> Optional[Dict[str, Any]]:
++    """The shared penalty matrix, or None when disabled (allocated on the first call with vocab_size)."""
++    global _DLLM_PRESENCE_BUFS
++    if _DLLM_PRESENCE_ROWS <= 0:
++        return None
++    if _DLLM_PRESENCE_BUFS is None and vocab_size:
++        dev = torch.device("cuda", torch.cuda.current_device())
++        _DLLM_PRESENCE_BUFS = {
++            "bias": torch.zeros(_DLLM_PRESENCE_ROWS, vocab_size, dtype=torch.bfloat16, device=dev),
++            "rows": None,  # last scattered (rows, toks) on GPU, to zero them next time
++            "toks": None,
++            "used": 0,
++        }
++    return _DLLM_PRESENCE_BUFS
++
++
++def _dllm_apply_presence(logits: torch.Tensor, start: int, end: int) -> None:
++    """logits[:, start:end] -= penalty matrix (in place) for the rows the matrix covers."""
++    b = _DLLM_PRESENCE_BUFS
++    if b is None:
++        return
++    # Eager forwards with nothing written skip the work; a graph capture always
++    # records the op (it then runs on every replay).
++    if b["used"] == 0 and not torch.cuda.is_current_stream_capturing():
++        return
++    m = min(logits.shape[0], b["bias"].shape[0])
++    w = min(end - start, logits.shape[1], b["bias"].shape[1] - start)
++    if w <= 0:
++        return
++    logits[:m, :w] -= b["bias"][:m, start:start + w].to(logits.dtype)
++
+ 
+ @triton.jit
+ def _dllm_topk_probs_kernel(
+@@ -338,6 +379,8 @@ class LogitsProcessor(nn.Module):
+         self.config = config
+         self.vocab_size = config.vocab_size
+         self.logit_scale = logit_scale
++        if return_full_logits:
++            dllm_presence_buffers(config.vocab_size)
+         self.use_attn_tp_group = get_global_server_args().enable_dp_lm_head
+         self.use_fp32_lm_head = get_global_server_args().enable_fp32_lm_head
+         if self.use_attn_tp_group:
+@@ -1091,6 +1134,7 @@ class LogitsProcessor(nn.Module):
+         for start in range(0, vocab, chunk_size):
+             end = min(start + chunk_size, vocab)
+             logits = torch.matmul(compute_states, compute_weight[start:end].T)
++            _dllm_apply_presence(logits, start, end)
+             vals, ids = logits.topk(min(k, end - start), dim=-1)
+             ids = ids + start
+             if best_vals is None:
+@@ -1134,6 +1178,7 @@ class LogitsProcessor(nn.Module):
+             return None
+ 
+         logits = self._get_logits(hidden_states, lm_head, logits_metadata)
++        _dllm_apply_presence(logits, 0, logits.shape[-1])
+         k = min(top_k, logits.shape[-1])
+         vals, ids = logits.topk(k, dim=-1)
+         probs = _dllm_topk_probs_fused(vals.contiguous(), top_p, temperature)
+@@ -1288,6 +1333,7 @@ class LogitsProcessor(nn.Module):
+                 logits_metadata.dllm_temperature,
+             )
+         full_logits = self._get_logits(hidden_states, lm_head, logits_metadata)
++        _dllm_apply_presence(full_logits, 0, full_logits.shape[-1])
+         return LogitsProcessorOutput(
+             full_logits=full_logits,
+             next_token_logits=None,

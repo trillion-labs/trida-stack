@@ -48,6 +48,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - τ²-bench runner: any OpenAI-compatible user simulator (`USER_LLM_ARGS`, per domain with
   `USER_LLM_ARGS_<domain>`), train/test splits (`TAU2_SPLIT`), task lists (`TAU2_TASK_IDS_DIR`), `AGENT_TEMP`,
   and `TAU2_SAVE_PREFIX` so two runs sharing a checkout do not overwrite each other's simulations.
+- `inference/zoro-1/sglang/build_backend.sh` builds the SGLang diffusion backend in one step (clone at the pinned
+  commit, apply the patches, build the venv). New `self_spec_eval_fixes.patch`, applied after
+  `two_stream_diffusion.patch`: presence penalty in self-spec decoding (`presence_penalty` in the dllm config,
+  with `SGLANG_DLLM_PRESENCE_ROWS` set at serve time), and fixes for two ways servers died under long multi-turn
+  load (a KV-slot leak when a decode step held only new prompts, and an out-of-memory error when several new
+  prompts were prefilled in one step). New config `zoro1_self_spec_b15_g8_pp15.yaml` (presence penalty 1.5),
+  the agentic suite's default in self-spec.
 - Ko-AgentBench runner: a local judge (`KOAB_JUDGE_BASE`). FunctionChat: a judge config file per run
   (`FC_JUDGE_CFG`) whose `base_url` is honoured. BFCL handler: `TRIDA_BFCL_SAMPLING` sampling override.
 - Experimental stock vLLM decision serving at `/v1/systemone`, with one model,

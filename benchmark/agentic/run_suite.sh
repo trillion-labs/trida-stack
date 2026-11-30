@@ -18,7 +18,8 @@
 #
 # Env knobs (defaults = the tracked setting):
 #   MODEL (trillionlabs/Zoro-1)   MODE (self-spec)   GPUS (0,1,2,3,4,5,6,7)   OUT (agentic_out/<tag>_<mode>)   TAG
-#   SS_CFG          self-spec dllm config (inference/zoro-1/configs/zoro1_self_spec_b15_g8.yaml)
+#   SS_CFG          self-spec dllm config (inference/zoro-1/configs/zoro1_self_spec_b15_g8_pp15.yaml: presence penalty
+#                   1.5; needs the backend built by inference/zoro-1/sglang/build_backend.sh)
 #   FORCE_SAMPLING  causal: JSON sampling forced on every request by the router (default: T 1.0, top-p 0.95,
 #                   top-k 20, min-p 0, presence penalty 1.5); set to {} to pass each benchmark's own settings
 #   BENCHES         subset of "bfcl koab fc tau2" (all four)
@@ -90,7 +91,17 @@ if [ -n "${SIM_GPUS:-}" ]; then
 fi
 
 # ---- agent replicas: one per GPU; the first one alone, so it shapes the checkpoint for SGLang once ----
-SS_CFG="${SS_CFG:-$REPO/inference/zoro-1/configs/zoro1_self_spec_b15_g8.yaml}"
+SS_CFG="${SS_CFG:-$REPO/inference/zoro-1/configs/zoro1_self_spec_b15_g8_pp15.yaml}"
+if [ "$MODE" = self-spec ] && grep -Eq '^presence_penalty: *[0-9.]*[1-9]' "$SS_CFG"; then
+    # the penalty matrix (rows >= max running requests x block size) must exist before CUDA-graph capture
+    export SGLANG_DLLM_PRESENCE_ROWS="${SGLANG_DLLM_PRESENCE_ROWS:-512}"
+    # a backend without self_spec_eval_fixes.patch ignores presence_penalty silently: refuse to run on it
+    "$SGLANG_PYTHON" - <<'PYCHK' || { echo "[suite] the SGLang backend at $SGLANG_PYTHON has no self-spec presence penalty; rebuild it with inference/zoro-1/sglang/build_backend.sh (or set SS_CFG to a config without presence_penalty)"; exit 2; }
+import inspect
+import sglang.srt.dllm.algorithm.hybrid_diffusion_self_spec as m
+assert "presence_penalty" in inspect.getsource(m)
+PYCHK
+fi
 SARGS=(--mode "$MODE" --mem-fraction 0.6 --max-running 32 --cuda-graph-bs "1 2 4 8 16 32" --reasoning-parser qwen3)
 [ "$MODE" = self-spec ] && SARGS+=(--config "$SS_CFG")
 # --chunked-prefill-size 4096: self-spec builds fp32 full-vocab logits for a whole prefill chunk (16k tokens x 248k

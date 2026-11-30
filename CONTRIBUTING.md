@@ -18,7 +18,7 @@ this repository**. They are **PolyForm Noncommercial 1.0.0** upstream code that 
 [`COMPLIANCE.md`](COMPLIANCE.md) §1b and [`NOTICE`](NOTICE)):
 
 - `train/block_gated_delta_rule/fetch_kernels.sh` + `trillion_mods.patch`
-- `inference/zoro-1/sglang/two_stream_diffusion.patch`
+- `inference/zoro-1/sglang/two_stream_diffusion.patch` + `self_spec_eval_fixes.patch` (`build_backend.sh`)
 - `inference/zoro-1/vllm/vllm_native_diffusion/KERNELS.md`
 
 **The two-stream training and diffusion-serving paths are noncommercial-only.**
