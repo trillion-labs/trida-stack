@@ -129,7 +129,7 @@ GravityOCR checkpoint that `inference/gravityocr/` serves and its base.
 | base | [Qwen/Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) | **Apache-2.0** | public | HF model metadata, 2026-11-09 |
 | base | [Qwen/Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B) | **Apache-2.0** | public | HF model metadata, 2026-11-09 |
 | base | [Qwen/Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B) | **Apache-2.0** | public | HF model metadata, 2026-11-09 |
-| derived | [trillionlabs/Zoro-1](https://huggingface.co/trillionlabs/Zoro-1) | **Apache-2.0** | gated | HF model metadata, 2026-11-09 |
+| derived | [trillionlabs/Zoro-1](https://huggingface.co/trillionlabs/Zoro-1) | **Apache-2.0** | public | HF model metadata, 2026-12-23 |
 | derived | [trillionlabs/Zoro](https://huggingface.co/trillionlabs/Zoro) (published as `trillionlabs/Trida2.0-4B`) | **Apache-2.0** | public | HF model metadata, 2026-11-09 |
 | base | [zai-org/GLM-OCR](https://huggingface.co/zai-org/GLM-OCR) | **MIT** | public | HF model metadata, 2026-11-11 |
 | derived | [trillionlabs/GravityOCR](https://huggingface.co/trillionlabs/GravityOCR) | **MIT** | public | HF model metadata, 2026-11-11 |
@@ -145,9 +145,9 @@ impose any.
 **Derived checkpoints.** `trillionlabs/Zoro-1`, the model `inference/zoro-1/` serves, and
 `trillionlabs/Zoro` (first published as `trillionlabs/Trida2.0-4B`, which now redirects
 there) are released under **Apache-2.0**. The inputs permit it: the base model is
-Apache-2.0, and the training data is Trillion Labs' own. `Zoro` is public and ungated;
-`Zoro-1` is gated, so a user requests access on its model page before downloading it. The
-gate controls who downloads the weights, not the terms they are used under.
+Apache-2.0, and the training data is Trillion Labs' own. Both are public and
+ungated on Hugging Face (`Zoro-1` was gated at first), so no access request or login is
+needed to download them.
 
 **GravityOCR.** `trillionlabs/GravityOCR` is a document-OCR checkpoint derived from
 `zai-org/GLM-OCR`. Both are released under **MIT**, which places no use restriction on a

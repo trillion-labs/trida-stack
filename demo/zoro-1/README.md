@@ -48,15 +48,13 @@ curl -s localhost:8080/v1/systemone -H 'Content-Type: application/json' -d '{
 
 ## Run Zoro-1
 
-Zoro-1 is gated on Hugging Face: request access on the [model page](https://huggingface.co/trillionlabs/Zoro-1),
-then `hf auth login`.
+Zoro-1 is public on Hugging Face ([model page](https://huggingface.co/trillionlabs/Zoro-1)): no login needed.
 
 **On a Mac (Apple Silicon, 16 GB+)**, with the MLX server; chat and decisions on port 8080:
 
 ```bash
 cd inference/zoro-1/mlx
 uv sync
-uv run hf auth login
 uv run trida-mlx-convert --model trillionlabs/Zoro-1 --out ~/models/Zoro-1-mlx-q8 --bits 8   # once
 uv run trida-mlx-server --model ~/models/Zoro-1-mlx-q8 --port 8080
 ```

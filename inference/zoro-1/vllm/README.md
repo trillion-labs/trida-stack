@@ -126,8 +126,7 @@ CKPT=<hf-repo-id-or-local-path> bash inference/zoro-1/vllm/serve_diffusion.sh   
 ```
 
 `CKPT` (an HF repo id or a local checkpoint path) falls back to `$TRIDA_MODEL`,
-then to `trillionlabs/Zoro-1`, which is gated on Hugging Face: request access on its model
-page, then `hf auth login` or set `HF_TOKEN`. See [`COMPLIANCE.md`](../../../COMPLIANCE.md) for
+then to `trillionlabs/Zoro-1`, which is public on Hugging Face (no login needed). See [`COMPLIANCE.md`](../../../COMPLIANCE.md) for
 model licences. Everything
 else is env-driven with sane defaults:
 
