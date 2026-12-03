@@ -13,6 +13,7 @@
 #
 # Env: HD_DIR (default $SCRATCH/HybridDiffusion), HYBRID_DIFFUSION_CACHE_ROOT (where the venv and build caches go;
 # default $SCRATCH/hybrid-diffusion-cache), SKIP_SETUP=1 (patch only, don't build the venv).
+# PYTHON_BIN: the python3.10 the venv is built from (default: python3.10 on PATH, else one uv installs).
 # The base is PolyForm Noncommercial 1.0.0, and so is the patched backend (see NOTICE).
 set -euo pipefail
 
@@ -50,6 +51,13 @@ apply_patch "$HERE/two_stream_diffusion.patch"
 if [ "${SKIP_SETUP:-0}" = 1 ]; then
     echo "[backend] SKIP_SETUP=1: patched only"
     exit 0
+fi
+# upstream's setup wants python3.10 (PYTHON_BIN, else python3.10 on PATH); fetch a uv-managed one if there is none
+if [ -z "${PYTHON_BIN:-}" ] && ! command -v python3.10 >/dev/null 2>&1; then
+    command -v uv >/dev/null 2>&1 || { echo "[backend] ERROR: needs python3.10 (or PYTHON_BIN), or uv to install one"; exit 1; }
+    echo "[backend] no python3.10 on PATH: installing one with uv"
+    uv python install 3.10
+    PYTHON_BIN="$(uv python find 3.10)"; export PYTHON_BIN
 fi
 echo "[backend] building the eval venv under $HYBRID_DIFFUSION_CACHE_ROOT (upstream eval/scripts/setup_eval_env.sh)"
 ( cd "$HD_DIR/eval" && bash scripts/setup_eval_env.sh )
