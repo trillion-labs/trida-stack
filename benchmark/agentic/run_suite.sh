@@ -27,6 +27,9 @@
 #   TAU2_DIR KOAB_DIR FCBENCH_DIR   benchmark checkouts (default $SCRATCH/<name>), set up by their register_*.sh
 #   SERVED          agent label sent to the benchmarks (default <model name>-<host>-<pid>, unique per run); set it
 #                   only to resume a run, and never to one another live run is using
+# The whole script is one { } block, so bash reads all of it before running any of it: an edit or a git pull
+# during a run (they take hours) cannot make it run a mix of old and new lines.
+{
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -213,3 +216,5 @@ fi
 echo "===== AGENTIC SUITE ($MODE) DONE $(date) ; out=$OUT ====="
 python3 "$HERE/summary.py" "$OUT"
 [ ${#FAILED[@]} -eq 0 ] || { echo "failed: ${FAILED[*]}"; exit 1; }
+exit 0
+}

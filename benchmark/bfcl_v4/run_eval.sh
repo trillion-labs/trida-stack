@@ -6,6 +6,9 @@
 # Env knobs: NUM_GPUS (default 8), CATEGORIES, MODEL, THRESHOLD, BLOCK_SIZE, PORT, BFCL_THREADS
 #            (default 2 x NUM_GPUS), TRIDA_BFCL_SAMPLING (JSON sampling override, see trida_handler.py).
 # REMOTE_OPENAI_BASE_URL already set (e.g. by benchmark/agentic/run_suite.sh): use that endpoint, launch nothing.
+# The whole script is one { } block, so bash reads all of it before running any of it: an edit or a git pull
+# during a run (they take hours) cannot make it run a mix of old and new lines.
+{
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -72,3 +75,5 @@ echo "[run] bfcl evaluate"
 echo "[run] scores under $BFCL_PROJECT_ROOT/score/ :"
 ls -R "$BFCL_PROJECT_ROOT/score" 2>/dev/null | head -40 || true
 echo "[run] done."
+exit 0
+}

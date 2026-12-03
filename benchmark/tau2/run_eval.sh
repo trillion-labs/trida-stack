@@ -12,6 +12,9 @@
 #            USER_LLM_ARGS_<domain> (per-domain override, e.g. USER_LLM_ARGS_telecom), SERVED, TAU2_DIR,
 #            AGENT_TEMP (0.0), AGENT_MAX_TOKENS (2048), TAU2_SPLIT (train | test; default base = all tasks),
 #            TAU2_TASK_IDS_DIR (<dir>/<domain>.txt task lists), TAU2_SAVE_PREFIX (trida; unique per concurrent run).
+# The whole script is one { } block, so bash reads all of it before running any of it: an edit or a git pull
+# during a run (they take hours) cannot make it run a mix of old and new lines.
+{
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -105,3 +108,5 @@ for d in $DOMAINS; do
     fi
 done
 echo "[run] done."
+exit 0
+}

@@ -7,6 +7,9 @@
 # the openrouter/ prefix so it hits OpenRouter (not the local Trida endpoint).
 #
 # Env knobs: NUM_GPUS (1), MODEL, PORT, BLOCK_SIZE, THRESHOLD, LEVELS, SERVED, JUDGE, KOAB_DIR.
+# The whole script is one { } block, so bash reads all of it before running any of it: an edit or a git pull
+# during a run (they take hours) cannot make it run a mix of old and new lines.
+{
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -61,3 +64,5 @@ else
     ls "$KOAB_DIR/reports/" 2>/dev/null | tail -5 || true
 fi
 echo "[run] done."
+exit 0
+}

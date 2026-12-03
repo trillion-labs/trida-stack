@@ -5,6 +5,9 @@
 # Env knobs: NUM_GPUS (8), MODEL, PORT, BLOCK_SIZE, THRESHOLD, SUBSETS ("dialog singlecall common"),
 #            SAMPLE (small-run cap, optional), FCBENCH_DIR,
 #            FC_FRESH (1; set 0 to resume an interrupted run of the SAME checkpoint from its cache).
+# The whole script is one { } block, so bash reads all of it before running any of it: an edit or a git pull
+# during a run (they take hours) cannot make it run a mix of old and new lines.
+{
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -86,3 +89,5 @@ else
     echo "[run] WARNING: expected output dir not found: $SRC"
 fi
 echo "[run] done."
+exit 0
+}
