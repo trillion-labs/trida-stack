@@ -58,7 +58,16 @@ ROUTER_PORT="${ROUTER_PORT:-30500}"; BASE_PORT="${BASE_PORT:-31000}"
 # BFCL's handler is registered under the Trida key; its output lives under OUT.
 RUN_ID="$(hostname -s | tr -c 'a-zA-Z0-9\n' -)-$$"
 SERVED="${SERVED:-trida-suite-$RUN_ID}" BFCL_MODEL=trillionlabs/Trida-7B-Preview
-echo "[suite] model=$MODEL mode=$MODE gpus=${GPUS[*]} out=$OUT benches=$BENCHES served-as=$SERVED"
+echo "[suite] model=$MODEL mode=$MODE gpus=${GPUS[*]} out=$OUT benches=$BENCHES label=$SERVED"
+# the runners log the served checkpoint from this (their MODEL / SERVED are client-side labels)
+export TRIDA_CKPT="$MODEL"
+# BFCL renders prompts client-side with the checkpoint's chat template, from its own venv and HF_HOME, where a
+# private HF id does not resolve: give it the local snapshot (the same one the servers load; downloaded here if new)
+CKPT_DIR="$MODEL"
+if [[ $BENCHES == *" bfcl "* ]] && [ ! -d "$MODEL" ]; then
+    CKPT_DIR="$("$SGLANG_PYTHON" -c 'import sys; from huggingface_hub import snapshot_download; print(snapshot_download(sys.argv[1]))' "$MODEL" | tail -n 1)" \
+        && [ -d "$CKPT_DIR" ] || { echo "[suite] could not fetch $MODEL from Hugging Face (gated or private: hf auth login)"; exit 2; }
+fi
 
 # ---- preflight: everything each benchmark needs, checked before hours of serving rather than at its judge step ----
 preflight() {
@@ -157,7 +166,7 @@ run() { echo "=========== $1 start $(date +%T) ==========="; local n=$1; shift
 # ---- BFCL v4 non-live (raw /completions, client-side parsing) ----
 if [[ $BENCHES == *" bfcl "* ]]; then
     rm -rf "$OUT/bfcl_project"; mkdir -p "$OUT/bfcl_project"
-    run BFCL env BFCL_PROJECT_ROOT="$OUT/bfcl_project" MODEL="$BFCL_MODEL" CKPT="$MODEL" TRIDA_CKPT="$MODEL" \
+    run BFCL env BFCL_PROJECT_ROOT="$OUT/bfcl_project" MODEL="$BFCL_MODEL" CKPT="$CKPT_DIR" TRIDA_CKPT="$CKPT_DIR" \
         CATEGORIES="${BFCL_CATS:-simple_python,simple_java,simple_javascript,multiple,parallel,parallel_multiple}" \
         BFCL_THREADS=32 bash "$B/bfcl_v4/run_eval.sh"
     rm -rf "$OUT/bfcl_score"; cp -r "$OUT/bfcl_project/score" "$OUT/bfcl_score" 2>/dev/null || true

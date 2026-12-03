@@ -79,7 +79,7 @@ for d in $DOMAINS; do
     # ("Tasks were removed from the task set"); set TAU2_KEEP_RESUME=1 to genuinely resume instead.
     [ "${TAU2_KEEP_RESUME:-0}" = "1" ] || rm -rf "$TAU2_DATA_DIR/simulations/$RUN_NAME" 2>/dev/null || true
     _dv="USER_LLM_ARGS_$d"; DUARGS="${!_dv:-$UARGS}"   # per-domain user-sim args override (USER_LLM_ARGS_telecom)
-    echo "[run] === tau2 domain=$d  agent=openai/$SERVED  user=$USER_LLM  trials=$NUM_TRIALS conc=$CONCURRENCY ==="
+    echo "[run] === tau2 domain=$d  agent=${TRIDA_CKPT:-$CKPT} (label openai/$SERVED)  user=$USER_LLM  trials=$NUM_TRIALS conc=$CONCURRENCY ==="
     ARGS=(run --domain "$d"
           --agent-llm "openai/$SERVED" --agent-llm-args "$AGENT_LLM_ARGS"
           --user-llm "$USER_LLM" --user-llm-args "$DUARGS"

@@ -68,7 +68,7 @@ run_subset() {
         common)    ARGS=(common --input_path "$(maybe_limit FunctionChat-CallDecision.jsonl)") ;;
         *) echo "[run] unknown subset: $1"; return 1 ;;
     esac
-    echo "[run] === FunctionChat $1 ==="
+    echo "[run] === FunctionChat $1 (ckpt=${TRIDA_CKPT:-$CKPT} label=$SERVED) ==="
     ( cd "$FCBENCH_DIR" && "$FC_PY" evaluate.py "${ARGS[@]}" "${COMMON[@]}" )
 }
 

@@ -49,7 +49,19 @@ print("  self-check output[:200]:", repr(txt[:200]))
 assert txt.strip(), "empty completion"
 PYCHK
 
-echo "[run] bfcl generate — model=$MODEL categories=$CATEGORIES"
+# The handler renders every prompt with the served checkpoint's chat template, and on any load error silently falls
+# back to the stock Qwen JSON format, which is off-distribution (scores near 0). Load it here, in BFCL's own venv and
+# environment (HF_HOME above), and stop instead: e.g. a private HF id fails here when HF_HOME has no login token.
+echo "[run] chat-template check (${TRIDA_CKPT:-$CKPT})..."
+"$(dirname "$BFCL")/python" - "${TRIDA_CKPT:-$CKPT}" <<'PYCHK' || { echo "[run] cannot load the chat template of ${TRIDA_CKPT:-$CKPT}; pass a local checkpoint dir as CKPT / TRIDA_CKPT"; exit 1; }
+import sys
+from transformers import AutoTokenizer
+tok = AutoTokenizer.from_pretrained(sys.argv[1])
+assert tok.chat_template, "no chat template"
+print("  OK:", type(tok).__name__)
+PYCHK
+
+echo "[run] bfcl generate — ckpt=${TRIDA_CKPT:-$CKPT} handler=$MODEL categories=$CATEGORIES"
 "$BFCL" generate --model "$MODEL" --test-category "$CATEGORIES" --skip-server-setup --num-threads "${BFCL_THREADS:-$((NUM_GPUS*2))}"
 
 echo "[run] bfcl evaluate"
