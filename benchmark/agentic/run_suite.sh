@@ -40,6 +40,10 @@ set -a; [ -f ./.env ] && . ./.env; set +a
 export TOKENIZERS_PARALLELISM=false PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}"
 # the self-spec radix path leaks a little under long multi-turn traffic; a strict idle check kills schedulers mid-run
 export SGLANG_ENABLE_STRICT_MEM_CHECK_DURING_IDLE=0
+# On SIGTERM SGLang otherwise drains first and waits for every request in flight; a request that never finishes
+# (its client gave up) kept a server alive after its run, holding its GPU and port, and the next run's server there
+# died with "Not enough memory". With this flag SIGTERM exits at once and takes the server's child processes with it.
+export SGL_FORCE_SHUTDOWN=1
 
 MODEL="${MODEL:-trillionlabs/Zoro-1}"
 MODE="${MODE:-self-spec}"
@@ -104,6 +108,16 @@ preflight() {
             [ -n "${OPENROUTER_API_KEY:-}" ] || bad+=("tau2 simulator: OPENROUTER_API_KEY not set (add it to $REPO/.env)") ;;
         esac
     fi
+    # the GPUs and ports this run uses must be free: a server left by an earlier run makes ours die at startup
+    local g p who used
+    for g in "${GPUS[@]}"; do
+        p=$((BASE_PORT + g))
+        who="$(ss -ltnpH "sport = :$p" 2>/dev/null | grep -oE 'pid=[0-9]+' | head -n 1)"
+        [ -z "$(ss -ltnH "sport = :$p" 2>/dev/null)" ] || bad+=("port $p (GPU $g) is in use ${who:+by $who }(a server left by an earlier run? see 'ps -fp ${who#pid=}')")
+        used="$(nvidia-smi -i "$g" --query-gpu=memory.used --format=csv,noheader,nounits 2>/dev/null | tr -d ' ')"
+        [ "${used:-0}" -lt 2048 ] || bad+=("GPU $g already has ${used} MiB in use: $(nvidia-smi -i "$g" --query-compute-apps=pid,process_name --format=csv,noheader 2>/dev/null | tr '\n' ' ')")
+    done
+    [ -z "$(ss -ltnH "sport = :$ROUTER_PORT" 2>/dev/null)" ] || bad+=("router port $ROUTER_PORT is in use")
     [ ${#bad[@]} -eq 0 ] && return 0
     echo "[suite] preflight failed:"; printf '  - %s\n' "${bad[@]}"; exit 2
 }
@@ -117,7 +131,20 @@ if [[ $BENCHES == *" bfcl "* ]] && [ ! -d "$MODEL" ]; then
 fi
 
 PIDS=()
-cleanup() { [ ${#PIDS[@]} -gt 0 ] && kill "${PIDS[@]}" 2>/dev/null; sleep 5; }
+# SIGTERM (an immediate exit, with SGL_FORCE_SHUTDOWN), then SIGKILL for whatever is still alive after 60 s, with its
+# child processes (the scheduler holds the GPU memory), so no server outlives the run
+cleanup() {
+    [ ${#PIDS[@]} -gt 0 ] || return 0
+    local pid kids _
+    kill "${PIDS[@]}" 2>/dev/null
+    for _ in $(seq 60); do kill -0 "${PIDS[@]}" 2>/dev/null || return 0; sleep 1; done
+    for pid in "${PIDS[@]}"; do
+        kill -0 "$pid" 2>/dev/null || continue
+        kids="$(pgrep -P "$pid" | tr '\n' ' ')"
+        echo "[suite] $pid still alive after SIGTERM; killing it${kids:+ and its children $kids}"
+        kill -KILL "$pid" $kids 2>/dev/null
+    done
+}
 trap cleanup EXIT
 
 wait_health() {  # $1 url, $2 pid, $3 log, $4 tries (10 s each)
