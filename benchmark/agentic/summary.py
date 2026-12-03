@@ -7,8 +7,9 @@ Scores (all as fractions):
   BFCL      non-live overall accuracy (bfcl_score/data_non_live.csv)
   KOAB      judge-voted success rate (SR) over every evaluated task, all levels pooled
   FC        mean of FunctionChat singlecall total, dialog avg(micro) and call-decision total
-  tau2      plain mean of the airline / retail / telecom scores (each the mean reward over its tasks), as the
-            official tau2 leaderboard; a task without a reward (simulation error, timeout) counts as 0
+  tau2      plain mean of the airline / retail / telecom scores (each the mean over its tasks of the task's mean
+            reward over trials), as the official tau2 leaderboard; a task without a reward (simulation error,
+            timeout) counts as 0
   mean      mean of the four, each benchmark weighted equally
 A benchmark that did not run, or is incomplete, shows "-" and leaves the mean empty.
 """
@@ -60,9 +61,14 @@ def tau2(d):
         if not os.path.exists(p):
             return None
         r = json.load(open(p))
+        rw = {}
+        for s in r["simulations"]:
+            rw.setdefault(str(s["task_id"]), []).append(
+                (s.get("reward_info") or {}).get("reward") or 0.0
+            )
+        # per task the mean over its trials, so the score stays in [0, 1] with NUM_TRIALS > 1
         out.append(
-            sum((s.get("reward_info") or {}).get("reward") or 0.0 for s in r["simulations"])
-            / len(r["tasks"])
+            statistics.mean(statistics.mean(rw.get(str(t["id"]), [0.0])) for t in r["tasks"])
         )
     return statistics.mean(out)
 

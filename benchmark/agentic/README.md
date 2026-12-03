@@ -47,6 +47,14 @@ python benchmark/agentic/tau2_split_score.py agentic_out/<tag>_<mode>  # tau2 on
 All knobs are listed at the top of `run_suite.sh`. One full run takes about 3–4 hours on one 8-GPU node; τ² is
 most of it.
 
+Before it starts any server, the suite checks that each selected benchmark is set up (checkout, env, patch) and
+that its simulator or judge has a key, and lists everything missing at once.
+
+Runs can share the benchmark checkouts: each run sends the benchmarks its own agent label
+(`trida-suite-<host>-<pid>`), which names its Ko-AgentBench logs and reports, its FunctionChat cache and output, and
+its τ² simulations, so two suites at once (two models, or two nodes on one `$SCRATCH`) never touch each other's
+results. Give each concurrent run on one node its own `GPUS`, `ROUTER_PORT` and `BASE_PORT`.
+
 ## The tracked setting
 
 These are the settings our reported numbers use. Changing any of them changes the scores, so compare

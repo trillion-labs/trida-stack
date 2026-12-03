@@ -25,6 +25,8 @@
 #   SGLANG_PYTHON   interpreter with the diffusion-serving SGLang (inference/zoro-1/sglang/README.md)
 #   ROUTER_PYTHON   interpreter with fastapi + httpx + uvicorn (default: SGLANG_PYTHON)
 #   TAU2_DIR KOAB_DIR FCBENCH_DIR   benchmark checkouts (default $SCRATCH/<name>), set up by their register_*.sh
+#   SERVED          agent label sent to the benchmarks (default trida-suite-<host>-<pid>, unique per run); set it
+#                   only to resume a run, and never to one another live run is using
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -48,9 +50,48 @@ export TAU2_DIR="${TAU2_DIR:-$SCRATCH/tau2-bench}" KOAB_DIR="${KOAB_DIR:-$SCRATC
 export FCBENCH_DIR="${FCBENCH_DIR:-$SCRATCH/FunctionChat-Bench}"
 read -r -a GPUS <<< "${GPUS:-0,1,2,3,4,5,6,7}"; read -r -a GPUS <<< "${GPUS[*]//,/ }"
 ROUTER_PORT="${ROUTER_PORT:-30500}"; BASE_PORT="${BASE_PORT:-31000}"
-# client-side label for the agent (servers ignore it); BFCL's handler is registered under the Trida key
-SERVED=trida-7b-preview BFCL_MODEL=trillionlabs/Trida-7B-Preview
-echo "[suite] model=$MODEL mode=$MODE gpus=${GPUS[*]} out=$OUT benches=$BENCHES"
+# Client-side label for the agent (servers ignore it). Ko-AgentBench and FunctionChat name their logs, caches and
+# reports after it, and runner scripts clear them by that name, so it is unique per run: two suites sharing the
+# benchmark checkouts (two models at once, or two nodes on one $SCRATCH) never touch each other's results.
+# BFCL's handler is registered under the Trida key; its output lives under OUT.
+RUN_ID="$(hostname -s | tr -c 'a-zA-Z0-9\n' -)-$$"
+SERVED="${SERVED:-trida-suite-$RUN_ID}" BFCL_MODEL=trillionlabs/Trida-7B-Preview
+echo "[suite] model=$MODEL mode=$MODE gpus=${GPUS[*]} out=$OUT benches=$BENCHES served-as=$SERVED"
+
+# ---- preflight: everything each benchmark needs, checked before hours of serving rather than at its judge step ----
+preflight() {
+    local bad=() d
+    applied() { git -C "$1" apply --reverse --check "$2" 2>/dev/null; }   # $1 checkout, $2 patch
+    has_key() { [ -n "${OPENROUTER_API_KEY:-}" ] || grep -qs '^ *OPENROUTER_API_KEY=..*' "$1"; }
+    if [[ $BENCHES == *" bfcl "* ]]; then
+        [ -x "${BFCL:-$REPO/.venv-bfcl/bin/bfcl}" ] || bad+=("BFCL: no bfcl CLI; run benchmark/bfcl_v4/register_bfcl.sh")
+    fi
+    if [[ $BENCHES == *" koab "* ]]; then
+        d=$KOAB_DIR
+        [ -d "$d/.venv" ] || bad+=("Ko-AgentBench: no env at $d; run benchmark/ko_agentbench/register_ko_agentbench.sh")
+        [ -d "$d/.venv" ] && ! applied "$d" "$B/ko_agentbench/trida_eval.patch" \
+            && bad+=("Ko-AgentBench: trida_eval.patch not applied to $d; rerun register_ko_agentbench.sh")
+        has_key "$d/.env" || bad+=("Ko-AgentBench judge: OPENROUTER_API_KEY in neither the environment, ./.env nor $d/.env")
+    fi
+    if [[ $BENCHES == *" fc "* ]]; then
+        d=$FCBENCH_DIR
+        local cfg="${FC_JUDGE_CFG:-$d/config/openai.cfg}"
+        [ -x "$d/.venv/bin/python" ] || bad+=("FunctionChat: no env at $d; run benchmark/functionchat/register_functionchat.sh")
+        [ -d "$d/.venv" ] && ! applied "$d" "$B/functionchat/trida_eval.patch" \
+            && bad+=("FunctionChat: trida_eval.patch not applied to $d (the judge would ignore base_url); rerun register_functionchat.sh")
+        python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); assert c.get("api_key") and c.get("base_url")' "$cfg" 2>/dev/null \
+            || bad+=("FunctionChat judge: $cfg missing, or without api_key / base_url (see benchmark/agentic/README.md)")
+    fi
+    if [[ $BENCHES == *" tau2 "* ]]; then
+        [ -d "$TAU2_DIR/.venv" ] || bad+=("tau2: no env at $TAU2_DIR; run benchmark/tau2/register_tau2.sh")
+        case "${USER_LLM:-openrouter/}" in openrouter/*)
+            [ -n "${OPENROUTER_API_KEY:-}" ] || bad+=("tau2 simulator: OPENROUTER_API_KEY not set (add it to $REPO/.env)") ;;
+        esac
+    fi
+    [ ${#bad[@]} -eq 0 ] && return 0
+    echo "[suite] preflight failed:"; printf '  - %s\n' "${bad[@]}"; exit 2
+}
+preflight
 
 PIDS=()
 cleanup() { [ ${#PIDS[@]} -gt 0 ] && kill "${PIDS[@]}" 2>/dev/null; sleep 5; }
@@ -125,26 +166,28 @@ if [[ $BENCHES == *" koab "* ]]; then
     # the evaluator scores the first same-day run log it finds for this model name: move earlier ones aside
     KBM="$KOAB_DIR/logs/benchmark_results/by_model/openai_$SERVED"
     for d in "$KBM"/"$(date +%Y%m%d)"_*; do [ -d "$d" ] && mv "$d" "$KBM/arch_$(basename "$d")_$$"; done
-    rm -rf "$B/ko_agentbench/reports"
     run KOAB env SERVED="$SERVED" LEVELS="${KOAB_LEVELS:-L1,L2,L3,L4,L5,L6,L7}" KOAB_CONCURRENCY=8 KOAB_TIMEOUT=1200 \
         KOAB_MAX_TOKENS=32768 bash "$B/ko_agentbench/run_eval.sh"
-    rm -rf "$OUT/koab_reports"; cp -r "$B/ko_agentbench/reports" "$OUT/koab_reports" 2>/dev/null || true
+    # run_eval.sh collects into the shared benchmark/ko_agentbench/reports/: move only this run's report out of it
+    rm -rf "$OUT/koab_reports"; mkdir -p "$OUT/koab_reports"
+    for r in "$B/ko_agentbench/reports/openai_${SERVED}_"*; do [ -d "$r" ] && mv "$r" "$OUT/koab_reports/"; done
 fi
 
 # ---- FunctionChat-Bench (dialog, singlecall, call decision; full sets) ----
 if [[ $BENCHES == *" fc "* ]]; then
-    rm -rf "$B/functionchat/output"
     run FUNCTIONCHAT env MODEL="$SERVED" SUBSETS="dialog singlecall common" bash "$B/functionchat/run_eval.sh"
-    rm -rf "$OUT/fc_output"; cp -r "$B/functionchat/output" "$OUT/fc_output" 2>/dev/null || true
+    # likewise from the shared benchmark/functionchat/output/ (SERVED has no '/', so it is the dir name as is)
+    rm -rf "$OUT/fc_output"; mkdir -p "$OUT/fc_output"
+    [ -d "$B/functionchat/output/$SERVED" ] && mv "$B/functionchat/output/$SERVED" "$OUT/fc_output/"
 fi
 
 # ---- tau2-bench, all tasks of the three domains, 1 trial ----
 if [[ $BENCHES == *" tau2 "* ]]; then
-    TP="suite$$"
+    TP="suite-$RUN_ID"   # no '_': the domain is taken from after the last one below
     run TAU2 env SERVED="$SERVED" DOMAINS="${TAU2_DOMAINS:-retail airline telecom}" NUM_TRIALS=1 CONCURRENCY=16 \
         TAU2_SAVE_PREFIX="$TP" TAU2_SIM_TIMEOUT=1200 AGENT_MAX_TOKENS=16384 bash "$B/tau2/run_eval.sh"
     mkdir -p "$OUT/tau2_results"
-    for r in "$B/tau2/results/${TP}_"*; do [ -d "$r" ] && rm -rf "$OUT/tau2_results/trida_${r##*_}" && cp -r "$r" "$OUT/tau2_results/trida_${r##*_}"; done
+    for r in "$B/tau2/results/${TP}_"*; do [ -d "$r" ] && rm -rf "$OUT/tau2_results/trida_${r##*_}" && mv "$r" "$OUT/tau2_results/trida_${r##*_}"; done
 fi
 
 echo "===== AGENTIC SUITE ($MODE) DONE $(date) ; out=$OUT ====="

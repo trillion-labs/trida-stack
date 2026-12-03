@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `benchmark/agentic/run_suite.sh` sends the benchmarks a label unique to each run (`SERVED`, default
+  `trida-suite-<host>-<pid>`) and moves out only its own Ko-AgentBench, FunctionChat and τ² results, so concurrent
+  runs sharing the benchmark checkouts no longer delete or overwrite each other's. It also checks every selected
+  benchmark's setup and keys before serving.
+- `benchmark/agentic/summary.py`: the τ² score averages each task's trials first; with more than one trial it
+  summed every simulation over the task count and could exceed 1.
+- `inference/zoro-1/sglang/build_backend.sh` installs a uv-managed Python 3.10 when none is on PATH (upstream's
+  venv setup requires one), or takes `PYTHON_BIN`.
 - `benchmark/bfcl_v4/run_eval.sh` no longer launches a second set of server replicas after `launch_pool`
   (it did so even when `REMOTE_OPENAI_BASE_URL` pointed at a running endpoint). `BFCL_PROJECT_ROOT` and
   `BFCL_THREADS` can now be set from outside.

@@ -46,8 +46,8 @@ uses an OpenRouter **user simulator**; its `--max-concurrency` maps parallel con
 replica pool.
 
 To run all four tool-use benches against one checkpoint the way our agentic numbers are measured
-(SGLang replicas of `inference/zoro-1/serve.py`, presence penalty 1.5, full task sets, optionally a
-local user simulator and judges), use **`agentic/run_suite.sh`**; see [`agentic/README.md`](agentic/README.md).
+(SGLang replicas of `inference/zoro-1/serve.py`, presence penalty 1.5, full task sets, each benchmark's
+own simulator and judges through OpenRouter), use **`agentic/run_suite.sh`**; see [`agentic/README.md`](agentic/README.md).
 
 ## Benchmark catalog
 
