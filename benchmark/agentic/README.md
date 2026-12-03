@@ -103,15 +103,19 @@ reply (one that ended normally, with no `</think>`) as the content, and the suit
 (`SGLANG_UNCLOSED_REASONING_AS_CONTENT=1`; set it to 0 for the parser's plain behaviour). On τ² airline it took
 the score from 0.54 to 0.64 and the empty replies from 58 to 3, with every simulation ending normally.
 
-### Known issue: corrupted replies in self-spec
+### Self-spec runs without CUDA graphs
 
-About 1 self-spec reply in 25–40 decodes into runs of `!` (token id 0): `!!!!`, `cannot!see!the`. Every such reply
-in two τ² airline runs (53 of them) was a request that found no prefix in the radix cache, which on this hybrid
-model keeps the linear-attention state in SGLang's "mamba extra_buffer"; none of the cache hits did. It is not
-fixed. `--disable-radix-cache` is no workaround: self-spec then crashes (`IndexError` in its decode loop) and
-produces garbage. To look at what the model wrote in empty replies, run with `CAPTURE_EMPTY=1` (the router records
-them and the servers log every raw reply) and then `python benchmark/agentic/empty_replies.py <out_dir>`.
-`SERVER_EXTRA` passes more flags to every SGLang server.
+With CUDA graphs, about 1 self-spec reply in 25–40 decoded into runs of `!` (token id 0): `!!!!`, `cannot!see!the`,
+or came back empty. Every one of them (53 in two τ² airline runs) was a request that resumed from a cached prompt
+prefix. Replaying the servers' logged traffic offline reproduced it (9 of 80 requests), and without CUDA graphs
+the same replay gave none; neither the presence penalty nor overlap scheduling is the cause. The suite therefore
+serves self-spec with `--disable-cuda-graph` (`CUDA_GRAPH=1` turns graphs back on): a τ² airline run then had 0
+corrupted replies in 597 and took 18% longer. The fault inside the graph path is not found yet.
+`--disable-radix-cache` is no alternative: self-spec then crashes (`IndexError` in its decode loop).
+
+To look at what the model wrote in empty replies, run with `CAPTURE_EMPTY=1` (the router records them and the
+servers log every raw reply) and then `python benchmark/agentic/empty_replies.py <out_dir>`. `SERVER_EXTRA` passes
+more flags to every SGLang server.
 
 ## τ² splits
 

@@ -185,6 +185,11 @@ SARGS=(--mode "$MODE" --mem-fraction 0.6 --max-running 32 --cuda-graph-bs "1 2 4
 # --chunked-prefill-size 4096: self-spec builds fp32 full-vocab logits for a whole prefill chunk (16k tokens x 248k
 # vocab = 15 GB), which runs out of memory on long multi-turn contexts
 PASS=(--tool-call-parser qwen3_coder --chunked-prefill-size 4096)
+# No CUDA graphs in self-spec: with them about 1 reply in 25-40 decoded into runs of token 0 ("!!!!",
+# "cannot!see!the") or came back empty, every one a request that resumed from a cached prompt prefix. Replaying the
+# same logged traffic without graphs gave none. Slower decoding; CUDA_GRAPH=1 turns them back on. Root cause open
+# (benchmark/agentic/README.md, "Known issue").
+[ "$MODE" = self-spec ] && [ "${CUDA_GRAPH:-0}" != 1 ] && PASS+=(--disable-cuda-graph)
 # SERVER_EXTRA: more SGLang server flags, word-split (e.g. SERVER_EXTRA="--disable-radix-cache")
 read -r -a _extra <<< "${SERVER_EXTRA:-}"; PASS+=("${_extra[@]}")
 UPS=""
