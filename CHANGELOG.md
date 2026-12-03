@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The agentic suite returns a reply that never closes its reasoning block as the content instead of an empty reply
+  (`inference/zoro-1/sglang/unclosed_reasoning.patch`, applied by `build_backend.sh`; on by default through
+  `SGLANG_UNCLOSED_REASONING_AS_CONTENT`, checked at preflight). τ² airline: 0.54 → 0.64, empty replies 58 → 3.
+- `CAPTURE_EMPTY=1` makes the suite record every empty reply (router, `ROUTER_CAPTURE_EMPTY`) and every raw reply
+  (server request logs); `benchmark/agentic/empty_replies.py` shows what the model wrote in each. `SERVER_EXTRA`
+  passes more flags to the SGLang servers.
 - `benchmark/agentic/run_suite.sh` sends the benchmarks a label unique to each run (`SERVED`, default
   `trida-suite-<host>-<pid>`) and moves out only its own Ko-AgentBench, FunctionChat and τ² results, so concurrent
   runs sharing the benchmark checkouts no longer delete or overwrite each other's. It also checks every selected

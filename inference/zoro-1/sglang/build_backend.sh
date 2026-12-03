@@ -10,6 +10,9 @@
 #   self_spec_eval_fixes.patch     presence penalty for self-spec, and two fixes for servers dying under long
 #                                  multi-turn load (KV-slot leak, logits OOM); needed for the agentic suite
 #                                  (benchmark/agentic/); SKIP_EVAL_FIXES=1 leaves it out
+#   unclosed_reasoning.patch       opt-in (SGLANG_UNCLOSED_REASONING_AS_CONTENT=1): a reply that ends without closing
+#                                  the reasoning block the chat template opened is returned as content, not an empty
+#                                  reply; the agentic suite turns it on; also skipped by SKIP_EVAL_FIXES=1
 #
 # Env: HD_DIR (default $SCRATCH/HybridDiffusion), HYBRID_DIFFUSION_CACHE_ROOT (where the venv and build caches go;
 # default $SCRATCH/hybrid-diffusion-cache), SKIP_SETUP=1 (patch only, don't build the venv).
@@ -47,6 +50,7 @@ apply_patch() {  # $1 = patch file
 }
 apply_patch "$HERE/two_stream_diffusion.patch"
 [ "${SKIP_EVAL_FIXES:-0}" = 1 ] || apply_patch "$HERE/self_spec_eval_fixes.patch"
+[ "${SKIP_EVAL_FIXES:-0}" = 1 ] || apply_patch "$HERE/unclosed_reasoning.patch"
 
 if [ "${SKIP_SETUP:-0}" = 1 ]; then
     echo "[backend] SKIP_SETUP=1: patched only"

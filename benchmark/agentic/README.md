@@ -93,6 +93,26 @@ out-of-memory error when several new prompts were prefilled in one step. Build t
 `inference/zoro-1/sglang/build_backend.sh`, which applies both patches. `run_suite.sh` refuses to run self-spec
 with a penalty on a backend without the patch, which would otherwise ignore it silently.
 
+### Answers left inside the reasoning
+
+The chat template opens a `<think>` block, so the `qwen3` reasoning parser treats everything up to `</think>` as
+reasoning. The model sometimes answers without ever closing the block, and that answer came back as
+`reasoning_content` with no content: an empty reply. τ² rejects an empty reply and retries the whole simulation,
+and a simulation that fails three times scores 0. `inference/zoro-1/sglang/unclosed_reasoning.patch` returns such a
+reply (one that ended normally, with no `</think>`) as the content, and the suite turns it on
+(`SGLANG_UNCLOSED_REASONING_AS_CONTENT=1`; set it to 0 for the parser's plain behaviour). On τ² airline it took
+the score from 0.54 to 0.64 and the empty replies from 58 to 3, with every simulation ending normally.
+
+### Known issue: corrupted replies in self-spec
+
+About 1 self-spec reply in 25–40 decodes into runs of `!` (token id 0): `!!!!`, `cannot!see!the`. Every such reply
+in two τ² airline runs (53 of them) was a request that found no prefix in the radix cache, which on this hybrid
+model keeps the linear-attention state in SGLang's "mamba extra_buffer"; none of the cache hits did. It is not
+fixed. `--disable-radix-cache` is no workaround: self-spec then crashes (`IndexError` in its decode loop) and
+produces garbage. To look at what the model wrote in empty replies, run with `CAPTURE_EMPTY=1` (the router records
+them and the servers log every raw reply) and then `python benchmark/agentic/empty_replies.py <out_dir>`.
+`SERVER_EXTRA` passes more flags to every SGLang server.
+
 ## τ² splits
 
 τ²-bench ships train and test task splits (`data/tau2/domains/<domain>/split_tasks.json`: airline 30/20,

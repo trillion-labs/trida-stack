@@ -12,6 +12,11 @@ Usage:
 ROUTER_FORCE_SAMPLING (optional): a JSON object whose fields overwrite every request's sampling settings, e.g.
     '{"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0, "presence_penalty": 1.5, "repetition_penalty": 1.0}'
 Used to run all benchmarks under one sampling setting regardless of what each client sends. Unset: bodies pass through.
+
+ROUTER_CAPTURE_EMPTY (optional): a file path. Every chat completion whose reply has neither text nor a tool call is
+appended there as one JSON line (time, replica, the full response, the request). The response "id" is the replica's
+request id: a replica serving with --log-requests logs the raw generated text under it, i.e. what the model wrote
+before the tool-call and reasoning parsers dropped it (benchmark/agentic/empty_replies.py joins the two).
 """
 import argparse
 import asyncio
@@ -19,6 +24,7 @@ import itertools
 import json
 import os
 import threading
+import time
 
 import httpx
 import uvicorn
@@ -86,6 +92,30 @@ def build_app(upstreams, timeout, health_interval=10.0):
     if force:
         print(f"[router] forcing sampling params on every request: {force}", flush=True)
 
+    capture = os.environ.get("ROUTER_CAPTURE_EMPTY")
+    if capture:
+        print(f"[router] recording replies with neither text nor a tool call to {capture}", flush=True)
+
+    def capture_if_empty(path, up, body, resp):
+        if not capture or path != "/v1/chat/completions":
+            return
+        try:
+            msg = resp["choices"][0]["message"]
+        except Exception:
+            return
+        if not isinstance(msg, dict) or (msg.get("content") or "").strip() or msg.get("tool_calls"):
+            return
+        try:
+            req = json.loads(body)
+        except Exception:
+            req = None
+        rec = {"time": time.strftime("%Y-%m-%dT%H:%M:%S"), "upstream": up, "response": resp, "request": req}
+        try:  # a diagnostic: it must never affect the reply
+            with open(capture, "a") as f:
+                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        except Exception as e:
+            print(f"[router] could not record an empty reply: {e}", flush=True)
+
     async def proxy(path: str, body: bytes):
         if force:
             try:
@@ -109,10 +139,12 @@ def build_app(upstreams, timeout, health_interval=10.0):
                 last_err = f"{up}: HTTP {r.status_code}"
                 continue
             try:
-                return JSONResponse(r.json(), status_code=200)
+                resp = r.json()
             except Exception as e:  # 2xx but not JSON
                 last_err = f"{up}: bad JSON ({e})"
                 continue
+            capture_if_empty(path, up, body, resp)
+            return JSONResponse(resp, status_code=200)
         return JSONResponse({"error": {"message": f"all upstreams failed: {last_err}"}},
                             status_code=502)
 

@@ -18,6 +18,9 @@
 #   MODEL (trillionlabs/Zoro-1)   MODE (self-spec)   GPUS (0,1,2,3,4,5,6,7)   OUT (agentic_out/<tag>_<mode>)   TAG
 #   SS_CFG          self-spec dllm config (inference/zoro-1/configs/zoro1_self_spec_b15_g8_pp15.yaml: presence penalty
 #                   1.5; needs the backend built by inference/zoro-1/sglang/build_backend.sh)
+#   CAPTURE_EMPTY   1: record every reply with neither text nor a tool call (OUT/empty_replies.jsonl, by the router)
+#                   and every request's raw generated text (OUT/request_logs/, by the servers); read them with
+#                   benchmark/agentic/empty_replies.py. A diagnostic: the request logs are large (full prompts).
 #   FORCE_SAMPLING  causal: JSON sampling forced on every request by the router (default: T 1.0, top-p 0.95,
 #                   top-k 20, min-p 0, presence penalty 1.5); set to {} to pass each benchmark's own settings
 #   BENCHES         subset of "bfcl koab fc tau2" (all four); run_bfcl.sh / run_koab.sh / run_functionchat.sh /
@@ -43,7 +46,12 @@ export SGLANG_ENABLE_STRICT_MEM_CHECK_DURING_IDLE=0
 # On SIGTERM SGLang otherwise drains first and waits for every request in flight; a request that never finishes
 # (its client gave up) kept a server alive after its run, holding its GPU and port, and the next run's server there
 # died with "Not enough memory". With this flag SIGTERM exits at once and takes the server's child processes with it.
-export SGL_FORCE_SHUTDOWN=1
+# (SGLANG_FORCE_SHUTDOWN is the new name; this backend's shutdown path still reads the old one, so set both)
+export SGL_FORCE_SHUTDOWN=1 SGLANG_FORCE_SHUTDOWN=1
+# A reply that ends without closing the reasoning block the chat template opened (no </think>) is the model answering
+# inside it; return it as the content instead of an empty reply, which tau2 rejects and retries the whole simulation
+# over (inference/zoro-1/sglang/unclosed_reasoning.patch). Set it to 0 for the parser's plain behaviour.
+export SGLANG_UNCLOSED_REASONING_AS_CONTENT="${SGLANG_UNCLOSED_REASONING_AS_CONTENT:-1}"
 
 MODEL="${MODEL:-trillionlabs/Zoro-1}"
 MODE="${MODE:-self-spec}"
@@ -107,6 +115,10 @@ preflight() {
         case "${USER_LLM:-openrouter/}" in openrouter/*)
             [ -n "${OPENROUTER_API_KEY:-}" ] || bad+=("tau2 simulator: OPENROUTER_API_KEY not set (add it to $REPO/.env)") ;;
         esac
+    fi
+    if [ "$SGLANG_UNCLOSED_REASONING_AS_CONTENT" = 1 ] && ! "$SGLANG_PYTHON" -c \
+            'import inspect, sys, sglang.srt.entrypoints.openai.serving_chat as m; sys.exit("_UNCLOSED_REASONING_AS_CONTENT" not in inspect.getsource(m))' 2>/dev/null; then
+        bad+=("SGLang backend at $SGLANG_PYTHON lacks unclosed_reasoning.patch; rerun inference/zoro-1/sglang/build_backend.sh (or set SGLANG_UNCLOSED_REASONING_AS_CONTENT=0)")
     fi
     # the GPUs and ports this run uses must be free: a server left by an earlier run makes ours die at startup
     local g p who used
@@ -173,11 +185,17 @@ SARGS=(--mode "$MODE" --mem-fraction 0.6 --max-running 32 --cuda-graph-bs "1 2 4
 # --chunked-prefill-size 4096: self-spec builds fp32 full-vocab logits for a whole prefill chunk (16k tokens x 248k
 # vocab = 15 GB), which runs out of memory on long multi-turn contexts
 PASS=(--tool-call-parser qwen3_coder --chunked-prefill-size 4096)
+# SERVER_EXTRA: more SGLang server flags, word-split (e.g. SERVER_EXTRA="--disable-radix-cache")
+read -r -a _extra <<< "${SERVER_EXTRA:-}"; PASS+=("${_extra[@]}")
 UPS=""
+[ "${CAPTURE_EMPTY:-0}" = 1 ] && rm -rf "$OUT/request_logs"   # this run's logs only
 for i in "${!GPUS[@]}"; do
     g=${GPUS[$i]}; p=$((BASE_PORT + g))
+    LOGREQ=()   # CAPTURE_EMPTY: the raw text of every reply, one dir per replica (SGLang names its file by host)
+    [ "${CAPTURE_EMPTY:-0}" = 1 ] && LOGREQ=(--log-requests --log-requests-level 3 --log-requests-format json
+                                            --log-requests-target "$OUT/request_logs/g$g")
     CUDA_VISIBLE_DEVICES=$g SGLANG_PYTHON="$SGLANG_PYTHON" "$SGLANG_PYTHON" "$REPO/inference/zoro-1/serve.py" \
-        "${SARGS[@]}" --port "$p" -- "$MODEL" "${PASS[@]}" > "$OUT/server_g$g.log" 2>&1 &
+        "${SARGS[@]}" --port "$p" -- "$MODEL" "${PASS[@]}" "${LOGREQ[@]}" > "$OUT/server_g$g.log" 2>&1 &
     PIDS+=($!); UPS="${UPS:+$UPS,}http://127.0.0.1:$p"
     [ "$i" -eq 0 ] && wait_health "http://127.0.0.1:$p" "$!" "$OUT/server_g$g.log" 120
 done
@@ -191,6 +209,11 @@ if [ "$MODE" = causal ]; then
     export ROUTER_FORCE_SAMPLING="${FORCE_SAMPLING-{\"temperature\": 1.0, \"top_p\": 0.95, \"top_k\": 20, \"min_p\": 0.0, \"presence_penalty\": 1.5, \"repetition_penalty\": 1.0\}}"
 else
     unset ROUTER_FORCE_SAMPLING   # self-spec samples with the server-wide settings of SS_CFG
+fi
+if [ "${CAPTURE_EMPTY:-0}" = 1 ]; then
+    export ROUTER_CAPTURE_EMPTY="$OUT/empty_replies.jsonl"; : > "$ROUTER_CAPTURE_EMPTY"
+else
+    unset ROUTER_CAPTURE_EMPTY
 fi
 "$ROUTER_PYTHON" "$B/serving/router.py" --port "$ROUTER_PORT" --upstreams "$UPS" > "$OUT/router.log" 2>&1 &
 RPID=$!; PIDS+=("$RPID")

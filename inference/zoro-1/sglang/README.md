@@ -73,6 +73,16 @@ otherwise. It touches 3 files:
   absorbs didn't count them against the step's budget, so several overlapping absorbs put several 4,096-token
   chunks of fp32 full-vocabulary logits into one forward pass.
 
+## What `unclosed_reasoning.patch` adds
+
+Applied last; touches `serving_chat.py` only and does nothing unless the server runs with
+`SGLANG_UNCLOSED_REASONING_AS_CONTENT=1` (the agentic suite sets it). The chat template opens a `<think>` block
+and the `qwen3` reasoning parser files everything up to `</think>` as reasoning. A model that answers without ever
+writing `</think>` therefore came back with its whole answer in `reasoning_content` and no content: an empty reply,
+which τ² rejects. In a τ² airline run this was 48 of 58 empty replies. With the variable set, a non-streamed reply
+that ended normally (`finish_reason` "stop", not cut off by the length limit) with no `</think>` is returned as the
+content and parsed for tool calls. A reply that closes `</think>` and writes nothing after it stays empty.
+
 ## Recipe
 
 ### 1. Clone the pinned upstream
@@ -88,6 +98,7 @@ git checkout 6ca547a          # "Initial public release" — the pinned base com
 ```bash
 git apply /path/to/inference/zoro-1/sglang/two_stream_diffusion.patch
 git apply /path/to/inference/zoro-1/sglang/self_spec_eval_fixes.patch   # optional; see above
+git apply /path/to/inference/zoro-1/sglang/unclosed_reasoning.patch     # optional; see above
 ```
 
 Verify before applying with `git apply --check <patch>` (exit 0 = applies
@@ -177,6 +188,6 @@ compatible.
 
 - **Base:** `yuchen-zhu-zyc/HybridDiffusion` @ `6ca547a` ("Initial public
   release").
-- **Patches:** `two_stream_diffusion.patch`, then `self_spec_eval_fixes.patch` — pure code, no vendored weights.
+- **Patches:** `two_stream_diffusion.patch`, then `self_spec_eval_fixes.patch` and `unclosed_reasoning.patch` — pure code, no vendored weights.
 
 See [`NOTICE`](NOTICE) for attribution and licensing.
