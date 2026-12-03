@@ -25,7 +25,7 @@
 #   SGLANG_PYTHON   interpreter with the diffusion-serving SGLang (inference/zoro-1/sglang/README.md)
 #   ROUTER_PYTHON   interpreter with fastapi + httpx + uvicorn (default: SGLANG_PYTHON)
 #   TAU2_DIR KOAB_DIR FCBENCH_DIR   benchmark checkouts (default $SCRATCH/<name>), set up by their register_*.sh
-#   SERVED          agent label sent to the benchmarks (default trida-suite-<host>-<pid>, unique per run); set it
+#   SERVED          agent label sent to the benchmarks (default <model name>-<host>-<pid>, unique per run); set it
 #                   only to resume a run, and never to one another live run is using
 set -uo pipefail
 
@@ -55,19 +55,15 @@ ROUTER_PORT="${ROUTER_PORT:-30500}"; BASE_PORT="${BASE_PORT:-31000}"
 # Client-side label for the agent (servers ignore it). Ko-AgentBench and FunctionChat name their logs, caches and
 # reports after it, and runner scripts clear them by that name, so it is unique per run: two suites sharing the
 # benchmark checkouts (two models at once, or two nodes on one $SCRATCH) never touch each other's results.
-# BFCL's handler is registered under the Trida key; its output lives under OUT.
+# BFCL reports under the evaluated model's own name (BFCL_MODEL below); its output lives under OUT.
 RUN_ID="$(hostname -s | tr -c 'a-zA-Z0-9\n' -)-$$"
-SERVED="${SERVED:-trida-suite-$RUN_ID}" BFCL_MODEL=trillionlabs/Trida-7B-Preview
+SERVED="${SERVED:-$(printf %s "$TAG" | tr -c 'a-zA-Z0-9.\n' -)-$RUN_ID}"
+# BFCL reports under this name: the HF id (a local checkpoint: its dir name), with no '_' (see bfcl_v4/run_eval.sh)
+if [ -d "$MODEL" ]; then BFCL_MODEL="$TAG"; else BFCL_MODEL="$MODEL"; fi
+BFCL_MODEL="${BFCL_MODEL//_/-}"
 echo "[suite] model=$MODEL mode=$MODE gpus=${GPUS[*]} out=$OUT benches=$BENCHES label=$SERVED"
 # the runners log the served checkpoint from this (their MODEL / SERVED are client-side labels)
 export TRIDA_CKPT="$MODEL"
-# BFCL renders prompts client-side with the checkpoint's chat template, from its own venv and HF_HOME, where a
-# private HF id does not resolve: give it the local snapshot (the same one the servers load; downloaded here if new)
-CKPT_DIR="$MODEL"
-if [[ $BENCHES == *" bfcl "* ]] && [ ! -d "$MODEL" ]; then
-    CKPT_DIR="$("$SGLANG_PYTHON" -c 'import sys; from huggingface_hub import snapshot_download; print(snapshot_download(sys.argv[1]))' "$MODEL" | tail -n 1)" \
-        && [ -d "$CKPT_DIR" ] || { echo "[suite] could not fetch $MODEL from Hugging Face (gated or private: hf auth login)"; exit 2; }
-fi
 
 # ---- preflight: everything each benchmark needs, checked before hours of serving rather than at its judge step ----
 preflight() {
@@ -75,7 +71,13 @@ preflight() {
     applied() { git -C "$1" apply --reverse --check "$2" 2>/dev/null; }   # $1 checkout, $2 patch
     has_key() { [ -n "${OPENROUTER_API_KEY:-}" ] || grep -qs '^ *OPENROUTER_API_KEY=..*' "$1"; }
     if [[ $BENCHES == *" bfcl "* ]]; then
-        [ -x "${BFCL:-$REPO/.venv-bfcl/bin/bfcl}" ] || bad+=("BFCL: no bfcl CLI; run benchmark/bfcl_v4/register_bfcl.sh")
+        local bfcl="${BFCL:-$REPO/.venv-bfcl/bin/bfcl}"
+        if [ ! -x "$bfcl" ]; then
+            bad+=("BFCL: no bfcl CLI; run benchmark/bfcl_v4/register_bfcl.sh")
+        elif ! TRIDA_BFCL_MODEL="$BFCL_MODEL" "$(dirname "$bfcl")/python" -c \
+                'import os, sys; from bfcl_eval.constants.model_config import MODEL_CONFIG_MAPPING as M; sys.exit(os.environ["TRIDA_BFCL_MODEL"] not in M)' 2>/dev/null; then
+            bad+=("BFCL: cannot register $BFCL_MODEL; rerun benchmark/bfcl_v4/register_bfcl.sh (it adds the run-time entry)")
+        fi
     fi
     if [[ $BENCHES == *" koab "* ]]; then
         d=$KOAB_DIR
@@ -103,6 +105,13 @@ preflight() {
     echo "[suite] preflight failed:"; printf '  - %s\n' "${bad[@]}"; exit 2
 }
 preflight
+# BFCL renders prompts client-side with the checkpoint's chat template, from its own venv and HF_HOME, where a
+# private HF id does not resolve: give it the local snapshot (the same one the servers load; downloaded here if new)
+CKPT_DIR="$MODEL"
+if [[ $BENCHES == *" bfcl "* ]] && [ ! -d "$MODEL" ]; then
+    CKPT_DIR="$("$SGLANG_PYTHON" -c 'import sys; from huggingface_hub import snapshot_download; print(snapshot_download(sys.argv[1]))' "$MODEL" | tail -n 1)" \
+        && [ -d "$CKPT_DIR" ] || { echo "[suite] could not fetch $MODEL from Hugging Face (gated or private: hf auth login)"; exit 2; }
+fi
 
 PIDS=()
 cleanup() { [ ${#PIDS[@]} -gt 0 ] && kill "${PIDS[@]}" 2>/dev/null; sleep 5; }

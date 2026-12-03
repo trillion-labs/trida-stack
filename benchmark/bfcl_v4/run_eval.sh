@@ -18,7 +18,9 @@ export HF_HOME="${HF_HOME:-$REPO/.hf_cache}"
 export TOKENIZERS_PARALLELISM=false
 
 NUM_GPUS="${NUM_GPUS:-8}"
-MODEL="${MODEL:-trillionlabs/Trida-7B-Preview}"   # BFCL-registered key + served-name
+MODEL="${MODEL:-trillionlabs/Trida-7B-Preview}"   # the name BFCL reports (no '_': BFCL maps result dirs back with _ -> /)
+# register_bfcl.sh's run-time entry registers the Trida handler under this name, so any MODEL works
+export TRIDA_BFCL_MODEL="${TRIDA_BFCL_MODEL:-$MODEL}"
 CKPT="${CKPT:-$MODEL}"                            # weights to load (a local BD checkpoint dir)
 # "all scoring except web_search": non_live (simple/multiple/parallel/irrelevance) + live + multi_turn + agentic memory
 CATEGORIES="${CATEGORIES:-non_live,live,multi_turn,memory}"
@@ -61,7 +63,7 @@ assert tok.chat_template, "no chat template"
 print("  OK:", type(tok).__name__)
 PYCHK
 
-echo "[run] bfcl generate — ckpt=${TRIDA_CKPT:-$CKPT} handler=$MODEL categories=$CATEGORIES"
+echo "[run] bfcl generate — model=$MODEL ckpt=${TRIDA_CKPT:-$CKPT} categories=$CATEGORIES"
 "$BFCL" generate --model "$MODEL" --test-category "$CATEGORIES" --skip-server-setup --num-threads "${BFCL_THREADS:-$((NUM_GPUS*2))}"
 
 echo "[run] bfcl evaluate"

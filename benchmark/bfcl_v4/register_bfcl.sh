@@ -76,10 +76,43 @@ PYEOF
     echo "[register] appended Trida ModelConfig to $CFG"
 fi
 
+# 3) run-time registration: the same handler also under the name in TRIDA_BFCL_MODEL (set by run_eval.sh to the model
+# being evaluated), so BFCL's logs, result dirs and score table name that model instead of the key above.
+RUN_MARKER="# --- Trida BFCL run-time registration (TRIDA_BFCL_MODEL; added by trida-stack/benchmark/bfcl_v4) ---"
+if grep -qF "$RUN_MARKER" "$CFG"; then
+    echo "[register] model_config.py already has the run-time Trida entry; skipping"
+else
+    cat >> "$CFG" <<'PYEOF'
+
+# --- Trida BFCL run-time registration (TRIDA_BFCL_MODEL; added by trida-stack/benchmark/bfcl_v4) ---
+import os as _trida_os
+
+_trida_run = _trida_os.environ.get("TRIDA_BFCL_MODEL")
+if _trida_run and _trida_run not in MODEL_CONFIG_MAPPING:
+    _trida_run_cfg = ModelConfig(
+        model_name=_trida_run,
+        display_name=_trida_run.rsplit("/", 1)[-1] + " (FC)",
+        url=f"https://huggingface.co/{_trida_run}" if "/" in _trida_run else "",
+        org="Trillion Labs",
+        license="see model card",
+        model_handler=_TridaFCHandler,
+        input_price=None,
+        output_price=None,
+        is_fc_model=True,
+        underscore_to_dot=False,
+    )
+    local_inference_model_map[_trida_run] = _trida_run_cfg
+    MODEL_CONFIG_MAPPING[_trida_run] = _trida_run_cfg
+PYEOF
+    echo "[register] appended the run-time Trida ModelConfig (TRIDA_BFCL_MODEL) to $CFG"
+fi
+
 echo "[register] verifying (in BFCL venv)..."
 "$BFCL_PY" - <<PYEOF
 from bfcl_eval.constants.model_config import MODEL_CONFIG_MAPPING
 cfg = MODEL_CONFIG_MAPPING["$MODEL_ID"]
 print("  OK:", cfg.display_name, "| handler:", cfg.model_handler.__name__, "| is_fc:", cfg.is_fc_model)
 PYEOF
+TRIDA_BFCL_MODEL=trillionlabs/registration-check "$BFCL_PY" -c \
+    "from bfcl_eval.constants.model_config import MODEL_CONFIG_MAPPING as M; print('  OK: run-time entry', M['trillionlabs/registration-check'].display_name)"
 echo "[register] done. BFCL CLI: $BFCL_VENV/bin/bfcl"
