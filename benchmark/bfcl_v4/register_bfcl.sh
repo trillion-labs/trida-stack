@@ -6,6 +6,7 @@
 # we (1) editable-install BFCL, (2) symlink our handler into the package, (3) append a ModelConfig
 # registration to model_config.py. Our source of truth stays here under benchmark/bfcl_v4/.
 set -euo pipefail
+SCRATCH="${SCRATCH:-$HOME}"   # same default as benchmark/agentic/run_suite.sh
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"

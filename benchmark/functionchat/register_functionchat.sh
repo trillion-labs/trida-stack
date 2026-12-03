@@ -6,6 +6,7 @@
 # The LLM-as-judge is FunctionChat's own config/openai.cfg (OpenRouter gpt-4.1) — left as-is; make
 # sure its api_key is valid before running (scoring calls it).
 set -euo pipefail
+SCRATCH="${SCRATCH:-$HOME}"   # same default as benchmark/agentic/run_suite.sh
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
@@ -21,7 +22,7 @@ bash "$REPO/benchmark/serving/setup_serve_venv.sh"
 FC_VENV="$FCBENCH_DIR/.venv"; FC_PY="$FC_VENV/bin/python"
 if [ ! -x "$FC_PY" ]; then
     echo "[register] creating FunctionChat venv at $FC_VENV"
-    "$UV" venv --python 3.12 "$FC_VENV" >/dev/null
+    "$UV" venv --python 3.11 "$FC_VENV" >/dev/null   # requirements.txt pins numpy 1.24.0: no Python 3.12 build
 fi
 echo "[register] installing FunctionChat requirements into $FC_VENV"
 "$UV" pip install --python "$FC_PY" -r "$FCBENCH_DIR/requirements.txt" >/dev/null

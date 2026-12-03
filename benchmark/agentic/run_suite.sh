@@ -45,6 +45,8 @@ TAG="${TAG:-$(basename "${MODEL%/}")}"
 OUT="${OUT:-$REPO/agentic_out/${TAG}_${MODE}}"; mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)"
 BENCHES=" ${BENCHES:-bfcl koab fc tau2} "
 SGLANG_PYTHON="${SGLANG_PYTHON:-python3}"; ROUTER_PYTHON="${ROUTER_PYTHON:-$SGLANG_PYTHON}"
+# the backend's venv is used without being activated, but FlashInfer's JIT runs `ninja` from it: put its bin/ on PATH
+case "$SGLANG_PYTHON" in */*) PATH="$(dirname "$SGLANG_PYTHON"):$PATH"; export PATH ;; esac
 export SCRATCH="${SCRATCH:-$HOME}"
 export TAU2_DIR="${TAU2_DIR:-$SCRATCH/tau2-bench}" KOAB_DIR="${KOAB_DIR:-$SCRATCH/Ko-AgentBench}"
 export FCBENCH_DIR="${FCBENCH_DIR:-$SCRATCH/FunctionChat-Bench}"

@@ -6,6 +6,7 @@
 # Judge uses Ko-AgentBench's OPENROUTER_API_KEY (its .env); the run script routes the judge through
 # the openrouter/ prefix so scoring hits OpenRouter, not the local Trida endpoint.
 set -euo pipefail
+SCRATCH="${SCRATCH:-$HOME}"   # same default as benchmark/agentic/run_suite.sh
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
@@ -34,7 +35,7 @@ echo "[register] uv sync Ko-AgentBench env at $KOAB_DIR"
 ( cd "$KOAB_DIR" && uv sync >/dev/null )
 
 echo "[register] verifying (litellm import)..."
-( cd "$KOAB_DIR" && uv run python -c "import litellm, jsonschema; print('  OK: litellm', litellm.__version__)" )
+( cd "$KOAB_DIR" && uv run python -c "import litellm, jsonschema; from importlib.metadata import version; print('  OK: litellm', version('litellm'))" )
 
 # 3) judge key reminder
 if [ -f "$KOAB_DIR/.env" ] && grep -q "OPENROUTER_API_KEY" "$KOAB_DIR/.env"; then

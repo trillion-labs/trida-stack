@@ -7,6 +7,7 @@
 # to gpt-4.1 (OpenAI) but only fires for tasks whose reward_basis includes NL assertions; airline/
 # retail/telecom are mostly DB/action-graded. Set OPENAI_API_KEY if you hit NL-assertion tasks.
 set -euo pipefail
+SCRATCH="${SCRATCH:-$HOME}"   # same default as benchmark/agentic/run_suite.sh
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
