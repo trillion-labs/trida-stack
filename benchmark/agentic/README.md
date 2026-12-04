@@ -117,8 +117,9 @@ almost all of it in `mobile_data_issue` (32/36 against 10/36); the graphs-on run
 of 114 simulations. A second pair agrees (0.851 with, 0.737 without). Either path may be the faulty one; neither
 is found yet.
 
-So `run_tau2.sh` serves with CUDA graphs and the other benchmarks without; a combined `run_suite.sh` run that
-includes τ² serves everything without them and says so. `CUDA_GRAPH=1` or `CUDA_GRAPH=0` overrides the default.
+On BFCL the two scored the same (0.817 with graphs, 0.825 without, in a side-by-side run), and graphs-on
+generated 1.8× faster. So the suite serves every benchmark with CUDA graphs and accepts the occasional corrupted
+reply; `CUDA_GRAPH=0` turns them off.
 `--disable-radix-cache` is no alternative: self-spec then crashes (`IndexError` in its decode loop).
 
 To look at what the model wrote in empty replies, run with `CAPTURE_EMPTY=1` (the router records them and the

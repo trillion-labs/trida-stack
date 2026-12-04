@@ -185,14 +185,10 @@ SARGS=(--mode "$MODE" --mem-fraction 0.6 --max-running 32 --cuda-graph-bs "1 2 4
 # --chunked-prefill-size 4096: self-spec builds fp32 full-vocab logits for a whole prefill chunk (16k tokens x 248k
 # vocab = 15 GB), which runs out of memory on long multi-turn contexts
 PASS=(--tool-call-parser qwen3_coder --chunked-prefill-size 4096)
-# CUDA graphs in self-spec (benchmark/agentic/README.md, "CUDA graphs in self-spec"). With graphs about 1 reply in
-# 25-40 decodes into runs of token 0 ("!!!!"); without them τ² telecom drops from 0.94 to 0.69 in an A/B run. So
-# graphs stay on for a τ²-only run (run_tau2.sh) and off otherwise; CUDA_GRAPH=1 or 0 overrides both.
-if [ "$BENCHES" = " tau2 " ]; then CUDA_GRAPH="${CUDA_GRAPH:-1}"; else CUDA_GRAPH="${CUDA_GRAPH:-0}"; fi
-if [ "$MODE" = self-spec ] && [ "$CUDA_GRAPH" != 1 ]; then
-    PASS+=(--disable-cuda-graph)
-    [[ $BENCHES == *" tau2 "* ]] && echo "[suite] note: tau2 runs without CUDA graphs here, which costs it (telecom 0.94 -> 0.69); run_tau2.sh serves it with them"
-fi
+# CUDA graphs stay on (benchmark/agentic/README.md, "CUDA graphs in self-spec"). With them about 1 reply in 25-40
+# decodes into runs of token 0 ("!!!!"), but without them τ² telecom fell from 0.94 to 0.69 in an A/B run, BFCL
+# scored the same, and decoding is slower. CUDA_GRAPH=0 turns them off.
+[ "$MODE" = self-spec ] && [ "${CUDA_GRAPH:-1}" = 0 ] && PASS+=(--disable-cuda-graph)
 # SERVER_EXTRA: more SGLang server flags, word-split (e.g. SERVER_EXTRA="--disable-radix-cache")
 read -r -a _extra <<< "${SERVER_EXTRA:-}"; PASS+=("${_extra[@]}")
 UPS=""
