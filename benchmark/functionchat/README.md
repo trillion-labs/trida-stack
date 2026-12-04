@@ -15,8 +15,8 @@ because the published numbers were produced with it. We serve it with the **shar
 **`/v1/chat/completions`** with `tools`; Trida ships no chat template, so the server builds a
 Qwen-style ChatML prompt and parses `<tool_call>` blocks into OpenAI `tool_calls` server-side.
 
-FunctionChat needs no package patching (unlike BFCL): it takes the target model purely via CLI
-(`--model inhouse --base_url … --served_model_name …`).
+FunctionChat takes the target model purely via CLI (`--model inhouse --base_url … --served_model_name …`).
+`register_functionchat.sh` applies `trida_eval.patch` to the checkout for the judge side (see Judge).
 
 ## Venvs
 
@@ -52,6 +52,13 @@ unimplemented stub that skips scoring, so this harness uses `FC_LIMIT` instead.
 LLM-as-judge is FunctionChat's own `config/openai.cfg` (OpenRouter `gpt-4.1`) — reused as-is; ensure
 its `api_key` is valid. `run_eval.sh` passes `--is_batch False` so the judge's `base_url` is honored
 (batch mode would hit `api.openai.com` and ignore OpenRouter).
+
+`trida_eval.patch` passes the config's `base_url` to the OpenAI judge client, so the original gpt-4.1 judge can
+be reached through OpenRouter (`"base_url": "https://openrouter.ai/api/v1"`, `"api_version": "openai/gpt-4.1"`);
+upstream ignores `base_url` and always calls api.openai.com. `FC_JUDGE_CFG=<file>` can replace
+`config/openai.cfg` per run. It also raises the 30 s request timeouts to 300 s (reasoning models), fetches 8
+answers at a time instead of 2, keeps `/` in model names out of output paths, and fixes two crashes (an
+empty subset, and a rerun whose answers are all cached).
 
 ## Output
 

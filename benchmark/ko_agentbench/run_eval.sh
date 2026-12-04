@@ -7,6 +7,9 @@
 # the openrouter/ prefix so it hits OpenRouter (not the local Trida endpoint).
 #
 # Env knobs: NUM_GPUS (1), MODEL, PORT, BLOCK_SIZE, THRESHOLD, LEVELS, SERVED, JUDGE, KOAB_DIR.
+# The whole script is one { } block, so bash reads all of it before running any of it: an edit or a git pull
+# during a run (they take hours) cannot make it run a mix of old and new lines.
+{
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -38,7 +41,7 @@ echo "[run] chat self-check..."; pool_selfcheck_chat
 
 # Stage 1 — run trajectories. OPENAI_API_BASE/KEY are scoped to THIS command so only the agent model
 # (openai/ provider) hits the local server; the judge in stage 2 is unaffected.
-echo "[run] === stage 1: run trajectories (levels=$LEVELS) ==="
+echo "[run] === stage 1: run trajectories (ckpt=${TRIDA_CKPT:-$CKPT} label=openai/$SERVED levels=$LEVELS) ==="
 ( cd "$KOAB_DIR" && OPENAI_API_KEY=EMPTY OPENAI_API_BASE="$REMOTE_OPENAI_BASE_URL" \
     uv run run_benchmark_with_logging.py --levels "$LEVELS" --model "openai/$SERVED" --cache-mode read \
       --timeout "${KOAB_TIMEOUT:-1200}" --concurrency "${KOAB_CONCURRENCY:-8}" )   # 8-way concurrent -> uses 8 replicas; high per-call timeout for the slow reasoning model
@@ -61,3 +64,5 @@ else
     ls "$KOAB_DIR/reports/" 2>/dev/null | tail -5 || true
 fi
 echo "[run] done."
+exit 0
+}

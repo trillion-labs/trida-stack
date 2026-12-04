@@ -57,7 +57,7 @@ in this repo. They are fetched/patched from upstream at setup time and are
 | Component | Recipe | Upstream | License |
 |---|---|---|---|
 | Training kernels | `train/block_gated_delta_rule/` (`fetch_kernels.sh` + `trillion_mods.patch`) | [yuchen-zhu-zyc/HybridDiffusion](https://github.com/yuchen-zhu-zyc/HybridDiffusion) @ `6ca547a` | **PolyForm-NC 1.0.0** |
-| sglang two-stream backend | `inference/zoro-1/sglang/two_stream_diffusion.patch` | same upstream @ `6ca547a` | **PolyForm-NC 1.0.0** |
+| sglang two-stream backend | `inference/zoro-1/sglang/two_stream_diffusion.patch` + `self_spec_eval_fixes.patch` (`build_backend.sh` applies both) | same upstream @ `6ca547a` | **PolyForm-NC 1.0.0** |
 | vLLM diffusion readout | `inference/zoro-1/vllm/vllm_native_diffusion/KERNELS.md` | sglang `block_gdn` backend (above) | **PolyForm-NC 1.0.0** |
 
 Trillion Labs' patches/modifications against these kernels are derivative works and

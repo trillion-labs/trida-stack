@@ -3,7 +3,12 @@
 # (benchmark/serving/), point BFCL at it, generate + evaluate, collect scores. Runs interactively
 # on a GPU node or from sbatch.
 #
-# Env knobs: NUM_GPUS (default 8), CATEGORIES, MODEL, THRESHOLD, BLOCK_SIZE, PORT.
+# Env knobs: NUM_GPUS (default 8), CATEGORIES, MODEL, THRESHOLD, BLOCK_SIZE, PORT, BFCL_THREADS
+#            (default 2 x NUM_GPUS), TRIDA_BFCL_SAMPLING (JSON sampling override, see trida_handler.py).
+# REMOTE_OPENAI_BASE_URL already set (e.g. by benchmark/agentic/run_suite.sh): use that endpoint, launch nothing.
+# The whole script is one { } block, so bash reads all of it before running any of it: an edit or a git pull
+# during a run (they take hours) cannot make it run a mix of old and new lines.
+{
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,51 +21,21 @@ export HF_HOME="${HF_HOME:-$REPO/.hf_cache}"
 export TOKENIZERS_PARALLELISM=false
 
 NUM_GPUS="${NUM_GPUS:-8}"
-MODEL="${MODEL:-trillionlabs/Trida-7B-Preview}"   # BFCL-registered key + served-name
+MODEL="${MODEL:-trillionlabs/Trida-7B-Preview}"   # the name BFCL reports (no '_': BFCL maps result dirs back with _ -> /)
+# register_bfcl.sh's run-time entry registers the Trida handler under this name, so any MODEL works
+export TRIDA_BFCL_MODEL="${TRIDA_BFCL_MODEL:-$MODEL}"
 CKPT="${CKPT:-$MODEL}"                            # weights to load (a local BD checkpoint dir)
-SERVE_PY="${SERVE_PY:-$HERE/serve_trida_openai.py}"
 # "all scoring except web_search": non_live (simple/multiple/parallel/irrelevance) + live + multi_turn + agentic memory
 CATEGORIES="${CATEGORIES:-non_live,live,multi_turn,memory}"
 
 # BFCL writes result/ and score/ under BFCL_PROJECT_ROOT — keep them under this dir.
-export BFCL_PROJECT_ROOT="$HERE"
+export BFCL_PROJECT_ROOT="${BFCL_PROJECT_ROOT:-$HERE}"
 export REMOTE_OPENAI_API_KEY="EMPTY"
 export REMOTE_OPENAI_TOKENIZER_PATH="${REMOTE_OPENAI_TOKENIZER_PATH:-$CKPT}"
 
 source "$REPO/benchmark/serving/pool.sh"
-launch_pool                                     # exports REMOTE_OPENAI_BASE_URL
+launch_pool                                     # exports REMOTE_OPENAI_BASE_URL (skipped if already set)
 trap cleanup_pool EXIT
-
-echo "[run] launching $NUM_GPUS Trida replicas + router on :$PORT"
-UPSTREAMS=""
-for i in $(seq 0 $((NUM_GPUS-1))); do
-    rport=$((PORT + 1 + i))
-    CUDA_VISIBLE_DEVICES=$i "$PY" "$SERVE_PY" \
-        --model "$CKPT" --served-name "$MODEL" --device cuda:0 --port "$rport" \
-        --block-size "$BLOCK_SIZE" --threshold "$THRESHOLD" ${EXTRA_SERVE_ARGS:-} \
-        > "$HERE/replica_${i}.log" 2>&1 &
-    PIDS+=($!)
-    UPSTREAMS="${UPSTREAMS:+$UPSTREAMS,}http://localhost:${rport}"
-done
-"$PY" "$HERE/router.py" --port "$PORT" --upstreams "$UPSTREAMS" > "$HERE/router.log" 2>&1 &
-PIDS+=($!)
-
-echo "[run] waiting for replicas to load (model init ~minutes)..."
-for i in $(seq 0 $((NUM_GPUS-1))); do
-    rport=$((PORT + 1 + i))
-    pid=${PIDS[$i]}
-    ready=0
-    for _ in $(seq 1 240); do   # up to ~20 min
-        if ! kill -0 "$pid" 2>/dev/null; then
-            echo "replica $i (pid $pid) died during startup; log tail:"; tail -30 "$HERE/replica_${i}.log"; exit 1
-        fi
-        curl -sf "http://localhost:${rport}/health" >/dev/null 2>&1 && { ready=1; break; }
-        sleep 5
-    done
-    [ "$ready" = 1 ] || { echo "replica $i not ready in time; log tail:"; tail -30 "$HERE/replica_${i}.log"; exit 1; }
-    echo "[run] replica $i ready"
-done
-curl -sf "http://localhost:${PORT}/v1/models" >/dev/null || { echo "router not ready"; exit 1; }
 
 # One-shot self-check before the (long) BFCL run: a tool-calling prompt must return non-empty text.
 echo "[run] server self-check..."
@@ -79,8 +54,20 @@ print("  self-check output[:200]:", repr(txt[:200]))
 assert txt.strip(), "empty completion"
 PYCHK
 
-echo "[run] bfcl generate — model=$MODEL categories=$CATEGORIES"
-"$BFCL" generate --model "$MODEL" --test-category "$CATEGORIES" --skip-server-setup --num-threads "$((NUM_GPUS*2))"
+# The handler renders every prompt with the served checkpoint's chat template, and on any load error silently falls
+# back to the stock Qwen JSON format, which is off-distribution (scores near 0). Load it here, in BFCL's own venv and
+# environment (HF_HOME above), and stop instead: e.g. a private HF id fails here when HF_HOME has no login token.
+echo "[run] chat-template check (${TRIDA_CKPT:-$CKPT})..."
+"$(dirname "$BFCL")/python" - "${TRIDA_CKPT:-$CKPT}" <<'PYCHK' || { echo "[run] cannot load the chat template of ${TRIDA_CKPT:-$CKPT}; pass a local checkpoint dir as CKPT / TRIDA_CKPT"; exit 1; }
+import sys
+from transformers import AutoTokenizer
+tok = AutoTokenizer.from_pretrained(sys.argv[1])
+assert tok.chat_template, "no chat template"
+print("  OK:", type(tok).__name__)
+PYCHK
+
+echo "[run] bfcl generate — model=$MODEL ckpt=${TRIDA_CKPT:-$CKPT} categories=$CATEGORIES"
+"$BFCL" generate --model "$MODEL" --test-category "$CATEGORIES" --skip-server-setup --num-threads "${BFCL_THREADS:-$((NUM_GPUS*2))}"
 
 echo "[run] bfcl evaluate"
 "$BFCL" evaluate --model "$MODEL" --test-category "$CATEGORIES"
@@ -88,3 +75,5 @@ echo "[run] bfcl evaluate"
 echo "[run] scores under $BFCL_PROJECT_ROOT/score/ :"
 ls -R "$BFCL_PROJECT_ROOT/score" 2>/dev/null | head -40 || true
 echo "[run] done."
+exit 0
+}

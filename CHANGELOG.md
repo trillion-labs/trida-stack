@@ -9,6 +9,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Documented a known issue: with CUDA graphs, about 1 self-spec reply in 25–40 decodes into runs of token 0
+  (`!!!!`) or comes back empty. Turning graphs off (`CUDA_GRAPH=0`) avoids it, but τ² telecom then fell from 0.939
+  to 0.693 in an A/B run (BFCL unchanged), so the suite keeps them on. Which path is faulty is still open.
+- The agentic suite returns a reply that never closes its reasoning block as the content instead of an empty reply
+  (`inference/zoro-1/sglang/unclosed_reasoning.patch`, applied by `build_backend.sh`; on by default through
+  `SGLANG_UNCLOSED_REASONING_AS_CONTENT`, checked at preflight). τ² airline: 0.54 → 0.64, empty replies 58 → 3.
+- `CAPTURE_EMPTY=1` makes the suite record every empty reply (router, `ROUTER_CAPTURE_EMPTY`) and every raw reply
+  (server request logs); `benchmark/agentic/empty_replies.py` shows what the model wrote in each. `SERVER_EXTRA`
+  passes more flags to the SGLang servers.
+- `benchmark/agentic/run_suite.sh` sends the benchmarks a label unique to each run (`SERVED`, default
+  `trida-suite-<host>-<pid>`) and moves out only its own Ko-AgentBench, FunctionChat and τ² results, so concurrent
+  runs sharing the benchmark checkouts no longer delete or overwrite each other's. It also checks every selected
+  benchmark's setup and keys before serving.
+- `benchmark/agentic/summary.py`: the τ² score averages each task's trials first; with more than one trial it
+  summed every simulation over the task count and could exceed 1.
+- `inference/zoro-1/sglang/build_backend.sh` installs a uv-managed Python 3.10 when none is on PATH (upstream's
+  venv setup requires one), or takes `PYTHON_BIN`.
+- `benchmark/bfcl_v4/run_eval.sh` no longer launches a second set of server replicas after `launch_pool`
+  (it did so even when `REMOTE_OPENAI_BASE_URL` pointed at a running endpoint). `BFCL_PROJECT_ROOT` and
+  `BFCL_THREADS` can now be set from outside.
+- `benchmark/serving/router.py` polls each replica's `/health` and skips replicas that stop answering (a hung
+  scheduler never errors, so failover alone did not catch it). `ROUTER_FORCE_SAMPLING` (JSON) overrides the
+  sampling settings of every request.
+- `benchmark/serving/pool.sh`: the startup chat self-check allows 4,096 tokens (`SELFCHECK_MAX_TOKENS`); 512
+  could be spent entirely on reasoning and fail a healthy server.
+- Ko-AgentBench and FunctionChat-Bench setup now patch those checkouts (`trida_eval.patch` in each). `ko_agentbench/run_eval.sh` passes `--concurrency`, which upstream Ko-AgentBench
+  does not have, so earlier setups failed at the first run.
 - `inference/gravityocr/serve_mac.py` no longer needs the Gravity app: it runs the MLX engine copied into
   `inference/gravityocr/mac/ocr`, in a venv `mac/setup.sh` builds. **Breaking** for the command from #86:
   `--gravity-app` is replaced by `--engine` (a directory holding the `ocr` package; pass
@@ -31,6 +58,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `tau2_split_score.py` also prints the task-weighted τ² score (tasks passed over all tasks) next to the official
+  plain mean of the domain scores.
+- `benchmark/agentic/`: `run_suite.sh` runs BFCL v4 non-live, Ko-AgentBench L1–L7, FunctionChat-Bench and
+  τ²-bench against one checkpoint at the setting our agentic numbers use, with each benchmark's own simulator and
+  judges through OpenRouter; `summary.py` and `tau2_split_score.py` score the output.
+- τ²-bench runner: any OpenAI-compatible user simulator (`USER_LLM_ARGS`, per domain with
+  `USER_LLM_ARGS_<domain>`), train/test splits (`TAU2_SPLIT`), task lists (`TAU2_TASK_IDS_DIR`), `AGENT_TEMP`,
+  and `TAU2_SAVE_PREFIX` so two runs sharing a checkout do not overwrite each other's simulations.
+- `inference/zoro-1/sglang/build_backend.sh` builds the SGLang diffusion backend in one step (clone at the pinned
+  commit, apply the patches, build the venv). New `self_spec_eval_fixes.patch`, applied after
+  `two_stream_diffusion.patch`: presence penalty in self-spec decoding (`presence_penalty` in the dllm config,
+  with `SGLANG_DLLM_PRESENCE_ROWS` set at serve time), and fixes for two ways servers died under long multi-turn
+  load (a KV-slot leak when a decode step held only new prompts, and an out-of-memory error when several new
+  prompts were prefilled in one step). New config `zoro1_self_spec_b15_g8_pp15.yaml` (presence penalty 1.5),
+  the agentic suite's default in self-spec.
+- τ²-bench runner: the default user simulator is now OpenRouter gpt-4.1, τ²-bench's own default (was gpt-4o-mini).
+  τ² scores depend strongly on the simulator, so they are not comparable with gpt-4o-mini runs.
+- `benchmark/agentic/run_bfcl.sh`, `run_koab.sh`, `run_functionchat.sh`, `run_tau2.sh`: one benchmark each, with
+  the suite's serving and settings.
+- τ²-bench: `register_tau2.sh` pins tau2-bench to `1901a30` (it cloned the latest commit before) and applies
+  `nl_judge.patch`, so `TAU2_NL_ASSERTIONS_LLM` can route the natural-language-assertion judge (retail; upstream
+  hard-codes OpenAI gpt-4.1). With an OpenRouter simulator, `run_eval.sh` sends it to OpenRouter gpt-4.1.
+- FunctionChat: the judge config's `base_url` is honoured, so the gpt-4.1 judge can run through OpenRouter, and
+  `FC_JUDGE_CFG` picks the config file per run. BFCL handler: `TRIDA_BFCL_SAMPLING` sampling override.
 - Experimental stock vLLM decision serving at `/v1/systemone`, with one model,
   request-indexed hidden-state capture, shared reasoning/usage and disconnect cleanup.
   `/v1/decide` remains a deprecated alias; existing parity and latency limits are documented.
