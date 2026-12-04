@@ -9,9 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The agentic suite serves self-spec without CUDA graphs (`CUDA_GRAPH=1` restores them). With graphs about 1 reply in
-  25–40 decoded into runs of token 0 (`!!!!`) or came back empty; without them a τ² airline run had none in 597, at
-  18% more time. The underlying fault in the graph path is still open.
+- The agentic suite serves self-spec without CUDA graphs, except for τ² (`run_tau2.sh`); `CUDA_GRAPH=1`/`0`
+  overrides. With graphs about 1 reply in 25–40 decoded into runs of token 0 (`!!!!`) or came back empty; without
+  them τ² telecom fell from 0.939 to 0.693 in an A/B run. Which path is faulty is still open.
 - The agentic suite returns a reply that never closes its reasoning block as the content instead of an empty reply
   (`inference/zoro-1/sglang/unclosed_reasoning.patch`, applied by `build_backend.sh`; on by default through
   `SGLANG_UNCLOSED_REASONING_AS_CONTENT`, checked at preflight). τ² airline: 0.54 → 0.64, empty replies 58 → 3.

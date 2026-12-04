@@ -103,14 +103,22 @@ reply (one that ended normally, with no `</think>`) as the content, and the suit
 (`SGLANG_UNCLOSED_REASONING_AS_CONTENT=1`; set it to 0 for the parser's plain behaviour). On τ² airline it took
 the score from 0.54 to 0.64 and the empty replies from 58 to 3, with every simulation ending normally.
 
-### Self-spec runs without CUDA graphs
+### CUDA graphs in self-spec
 
 With CUDA graphs, about 1 self-spec reply in 25–40 decoded into runs of `!` (token id 0): `!!!!`, `cannot!see!the`,
 or came back empty. Every one of them (53 in two τ² airline runs) was a request that resumed from a cached prompt
 prefix. Replaying the servers' logged traffic offline reproduced it (9 of 80 requests), and without CUDA graphs
-the same replay gave none; neither the presence penalty nor overlap scheduling is the cause. The suite therefore
-serves self-spec with `--disable-cuda-graph` (`CUDA_GRAPH=1` turns graphs back on): a τ² airline run then had 0
-corrupted replies in 597 and took 18% longer. The fault inside the graph path is not found yet.
+the same replay gave none; neither the presence penalty nor overlap scheduling is the cause. Without graphs a τ²
+airline run had 0 corrupted replies in 597 and took 18% longer.
+
+Turning graphs off is no clean fix, though: it changes what the model does. On τ² telecom, two runs that differed
+only in CUDA graphs scored 0.939 with them and 0.693 without (33 tasks passed only with graphs, 5 only without),
+almost all of it in `mobile_data_issue` (32/36 against 10/36); the graphs-on run still had corrupted replies in 10
+of 114 simulations. A second pair agrees (0.851 with, 0.737 without). Either path may be the faulty one; neither
+is found yet.
+
+So `run_tau2.sh` serves with CUDA graphs and the other benchmarks without; a combined `run_suite.sh` run that
+includes τ² serves everything without them and says so. `CUDA_GRAPH=1` or `CUDA_GRAPH=0` overrides the default.
 `--disable-radix-cache` is no alternative: self-spec then crashes (`IndexError` in its decode loop).
 
 To look at what the model wrote in empty replies, run with `CAPTURE_EMPTY=1` (the router records them and the
