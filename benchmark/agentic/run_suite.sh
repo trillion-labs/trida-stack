@@ -236,6 +236,7 @@ if [[ $BENCHES == *" bfcl "* ]]; then
         CATEGORIES="${BFCL_CATS:-simple_python,simple_java,simple_javascript,multiple,parallel,parallel_multiple}" \
         BFCL_THREADS=32 bash "$B/bfcl_v4/run_eval.sh"
     rm -rf "$OUT/bfcl_score"; cp -r "$OUT/bfcl_project/score" "$OUT/bfcl_score" 2>/dev/null || true
+    echo "[suite] BFCL results: $OUT/bfcl_score/ (per-question outputs: $OUT/bfcl_project/result/)"
 fi
 
 # ---- Ko-AgentBench L1-L7 ----
@@ -248,6 +249,9 @@ if [[ $BENCHES == *" koab "* ]]; then
     # run_eval.sh collects into the shared benchmark/ko_agentbench/reports/: move only this run's report out of it
     rm -rf "$OUT/koab_reports"; mkdir -p "$OUT/koab_reports"
     for r in "$B/ko_agentbench/reports/openai_${SERVED}_"*; do [ -d "$r" ] && mv "$r" "$OUT/koab_reports/"; done
+    # the evaluator prints paths relative to its own checkouts; say where the files are now
+    echo "[suite] Ko-AgentBench report (moved here; the paths above are before the move): $(ls -d "$OUT"/koab_reports/*/ 2>/dev/null | tr '\n' ' ')"
+    echo "[suite] Ko-AgentBench per-level replies: $(ls -d "$KBM"/"$(date +%Y%m%d)"_*/ 2>/dev/null | tr '\n' ' ')"
 fi
 
 # ---- FunctionChat-Bench (dialog, singlecall, call decision; full sets) ----
@@ -256,6 +260,7 @@ if [[ $BENCHES == *" fc "* ]]; then
     # likewise from the shared benchmark/functionchat/output/ (SERVED has no '/', so it is the dir name as is)
     rm -rf "$OUT/fc_output"; mkdir -p "$OUT/fc_output"
     [ -d "$B/functionchat/output/$SERVED" ] && mv "$B/functionchat/output/$SERVED" "$OUT/fc_output/"
+    echo "[suite] FunctionChat results (moved here; the paths above are before the move): $OUT/fc_output/$SERVED/"
 fi
 
 # ---- tau2-bench, all tasks of the three domains, 1 trial ----
@@ -265,6 +270,7 @@ if [[ $BENCHES == *" tau2 "* ]]; then
         TAU2_SAVE_PREFIX="$TP" TAU2_SIM_TIMEOUT=1200 AGENT_MAX_TOKENS=16384 bash "$B/tau2/run_eval.sh"
     mkdir -p "$OUT/tau2_results"
     for r in "$B/tau2/results/${TP}_"*; do [ -d "$r" ] && rm -rf "$OUT/tau2_results/trida_${r##*_}" && mv "$r" "$OUT/tau2_results/trida_${r##*_}"; done
+    echo "[suite] tau2 results (moved here; the paths above are before the move): $OUT/tau2_results/"
 fi
 
 echo "===== AGENTIC SUITE ($MODE) DONE $(date) ; out=$OUT ====="
