@@ -18,8 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   but the lock missed, and pins setuptools 81.0.0, since torch 2.11.0 requires `setuptools<82` (the 84.1.0 pin
   from #77 could not be installed alongside it). Environments with their own pins stay on 3.10: the
   HybridDiffusion SGLang backend venv, the GravityOCR scoring venv and Ko-AgentBench's venv.
-- CI: the declared-dependency advisory scans fail when pip-audit writes no report. On 3.10 the root and
-  `inference/zoro-1` scans could not resolve and wrote none, which the gate read as clean.
+- `tools/check_advisories.py` fails when a report it is given is missing or empty: on 3.10 the root and
+  `inference/zoro-1` pip-audit scans could not resolve and wrote none, which the gate read as clean. An
+  exception now covers its advisory only on the package it names (`component`, PEP 503-normalised), not
+  the same advisory id in another package; and an `expires` that is not a date (a quoted string never
+  expired) fails the gate.
 - Documented a known issue: with CUDA graphs, about 1 self-spec reply in 25–40 decodes into runs of token 0
   (`!!!!`) or comes back empty. Turning graphs off (`CUDA_GRAPH=0`) avoids it, but τ² telecom then fell from 0.939
   to 0.693 in an A/B run (BFCL unchanged), so the suite keeps them on. Which path is faulty is still open.

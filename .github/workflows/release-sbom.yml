@@ -119,7 +119,7 @@ jobs:
           GRYPE_REPORT: ${{ steps.scan.outputs.json }}
         run: |
           set -euo pipefail
-          # check_advisories.py reads a missing report as clean: an unscanned release must not attest.
+          # An unscanned release must not attest; check_advisories.py also fails on a missing report.
           test -s "$GRYPE_REPORT" || { echo "grype wrote no report"; exit 1; }
           pip install pyyaml==6.0.3
           python tools/check_advisories.py --grype "$GRYPE_REPORT"

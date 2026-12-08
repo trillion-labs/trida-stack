@@ -57,15 +57,12 @@ jobs:
           pip-audit -r requirements.txt -f json -o audit-core.json || true
           pip-audit -r inference/zoro-1/requirements.txt -f json -o audit-inference.json || true
           pip-audit --no-deps --disable-pip -r inference/zoro-1/vllm/requirements-decide-lock.txt -f json -o audit-vllm-decide.json || true
-          # The gate reads a missing report as clean. On 3.10 the two resolving scans above wrote none
-          # (filelock>=4.2.1 has no 3.10 release) and passed for months, so a missing report fails here.
-          for r in audit-core.json audit-inference.json audit-vllm-decide.json; do
-            test -s "$r" || { echo "::error::pip-audit wrote no report for $r"; exit 1; }
-          done
+          # A scan that cannot run writes no report, and check_advisories.py fails on that (on 3.10 the
+          # two resolving scans above wrote none, and the gate used to read that as clean).
       # The GravityOCR server environment is committed as a resolved lock for Python 3.12.
       # --no-deps --disable-pip audits those pins as written instead of resolving them, so
-      # the runner's 3.11 does not matter. The gate reads a missing report as clean, and a
-      # scan that cannot run writes none, so a missing or empty report fails here.
+      # the runner's 3.11 does not matter. A scan that cannot run writes no report; the gate
+      # fails on that too, and this step says which lock it was.
       - name: Scan the GravityOCR server lock
         run: |
           pip-audit -r inference/gravityocr/sglang/requirements-lock.txt --no-deps --disable-pip \
@@ -196,7 +193,7 @@ jobs:
           GRYPE_REPORT: ${{ steps.scan.outputs.json }}
         run: |
           set -euo pipefail
-          # check_advisories.py reads a missing report as clean.
+          # check_advisories.py also fails on a missing report; this names the step that lost it.
           test -s "$GRYPE_REPORT" || { echo "grype wrote no report"; exit 1; }
           pip install pyyaml==6.0.3
           python tools/check_advisories.py --grype "$GRYPE_REPORT"
