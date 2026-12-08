@@ -8,6 +8,7 @@ and add yours.
 |---|---|---|---|
 | [zoro-draw](zoro-draw/) | web app | Multiplayer drawing game: everyone draws, Zoro-1 guesses, the probability on the right answer is your score. Decks include 한국어 속담 and memes. | decision head: `choice` + `noul` on an image |
 | [second-thought](second-thought/) | notebook | A toy self-driving car that takes a second look only when unsure, and learns from its own second looks to need fewer. | decision head: `choice` + six `noul` on one prefill; a tiny head trained on the answers |
+| [jev-router](jev-router/) | notebook | Screens prompts before chat, then chooses the reasoning effort and a `SKILL.md` for allowed requests. | decision head: `noul` + two `choice` questions |
 | *yours* | notebook or app | [Add a demo](#add-a-demo) | |
 
 ## What Zoro-1 gives a demo
