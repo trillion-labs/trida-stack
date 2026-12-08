@@ -12,8 +12,8 @@ numpy
 datasets>=5.0.1
 # Transitive (via huggingface_hub / torch), pinned here so regenerating the lock
 # keeps the floor. >=4.2.1: six advisories against 4.1.0, the worst of them
-# GHSA-v4x8-3wr5-3wq8 (HIGH).
-filelock>=4.2.1
+# GHSA-v4x8-3wr5-3wq8 (HIGH). >=4.3.0: 17 more (GHSA-v72p-9mx4-gh3c and others, 2026-12-04).
+filelock>=4.3.0
 huggingface_hub
 python-dotenv
 wandb

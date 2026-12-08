@@ -87,6 +87,7 @@ recorded hashes additionally detect the history being rewritten under the same r
 | Pinned-commit drift | PR, push | the recorded pin disagreeing with `fetch_kernels.sh` |
 | Action pins | PR, push | a workflow running a GitHub Action from a tag instead of a commit SHA |
 | Dependency advisories | PR, push, weekly | a finding with no unexpired exception, or no report from a GravityOCR lock scan (server or Mac) |
+| Release advisory gate | PR, push, weekly | the release SBOM's own scan (syft + grype over `git archive HEAD`, every lock in the release tarball including `uv.lock`; `demo/` locks: Dependency advisories) finding something with no exception |
 | Fetch recipe | weekly | the recipe or its integrity check failing, or GravityOCR's SGLang patch no longer applying at its pinned commit |
 | Published model card | weekly | HF licence or visibility disagreeing with `COMPLIANCE.md` §4b |
 | Release SBOM | on release | invalid SBOM, or a finding with no exception |
@@ -180,15 +181,22 @@ Apache-2.0 patch.
   `inference/gravityocr/sglang/requirements-lock.txt` (177, including SGLang's build
   backend) from the `requirements.in`, `overrides.txt` and `validated-freeze.txt` beside
   it, at a fixed `--exclude-newer` date. Regenerate with the command in each file's header
-  -- the flags matter, since the resolution is platform-specific. Advisory scanning still reads
-  the declared ranges for the first two; the lockfiles exist so the release SBOM describes
-  something real. The GravityOCR lock is scanned as pinned (`pip-audit --no-deps
+  -- the flags matter, since the resolution is platform-specific. pip-audit reads the declared
+  ranges for the first two; the release advisory gate scans the lockfiles themselves, on PRs
+  and at release. The GravityOCR lock is scanned as pinned (`pip-audit --no-deps
   --disable-pip`), since it targets Python 3.12 and CI runs 3.10; that mode skips the
   four `+cu128` builds (torchvision, torchaudio, torchao, torchcodec), which PyPI does not
   carry. The GravityOCR Mac engine env (`serve_mac.py`) has its own lock,
   `inference/gravityocr/mac/requirements-lock.txt` (17 packages, Python 3.12 on macOS arm64,
   installed `--no-deps`, wheels only, from PyPI only): the package versions the Gravity app 0.3.4
   bundles, except Pillow, raised to 13.0.0 for its advisories. It is scanned the same way.
+  The MLX package's `inference/zoro-1/mlx/uv.lock` (Python 3.11–3.13) has no pip-audit step; the
+  release advisory gate covers it and every other lock in the release tarball, because it runs the release's scan on
+  each PR, so a new advisory in any lock fails PRs unless that advisory already has an exception
+  (`check_advisories.py` matches exceptions by advisory id or alias, in any lock and at any version). v0.2.0 failed
+  at release on that lock (Pillow 12.3.0, filelock 4.0.6, certifi 2026.7.22) before this job
+  existed. The release still scans later, against a newer advisory database, so the two can
+  still disagree; the weekly run narrows that gap.
 - **GravityOCR's Mac engine env is not built in CI.** CI runners are not Apple Silicon Macs.
   `test_gravityocr_mac.py` checks the copied engine (`mac/ocr`) against `mac/VENDORED.sha256` and
   that it imports no torch, torchvision or transformers, but nothing in CI installs the lock or

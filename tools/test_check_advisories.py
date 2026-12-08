@@ -1,10 +1,20 @@
-"""A package exception applies only to the advisory and aliases it names."""
+"""check_advisories.py: what counts as a finding.
+
+Package exceptions apply only to the advisory and aliases they name (called in-process), and
+--grype runs the script the way the workflows do, on a report written to a temp dir. The grype
+package name is made up, so no entry in docs/supply-chain/exceptions.md can cover it.
+"""
+
 import importlib.util
 import json
-from pathlib import Path
+import pathlib
+import subprocess
 import sys
 
-spec = importlib.util.spec_from_file_location("check_advisories", Path(__file__).with_name("check_advisories.py"))
+SCRIPT = pathlib.Path(__file__).with_name("check_advisories.py")
+PKG = "trida-test-not-a-real-package"
+
+spec = importlib.util.spec_from_file_location("check_advisories", SCRIPT)
 gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
 
@@ -26,3 +36,33 @@ def test_alias_exception_covers_same_advisory(tmp_path, monkeypatch):
     monkeypatch.setattr(gate, "load_exceptions", lambda: ({"alias": {}}, []))
     monkeypatch.setattr(sys, "argv", ["check_advisories", "--pip-audit", str(audit)])
     assert gate.main() == 0
+
+
+def _match(vid: str) -> dict:
+    return {
+        "vulnerability": {"id": vid},
+        "artifact": {"name": PKG, "version": "1.0"},
+        "relatedVulnerabilities": [],
+    }
+
+
+def _run(tmp_path: pathlib.Path, report: dict) -> subprocess.CompletedProcess:
+    path = tmp_path / "grype.json"
+    path.write_text(json.dumps(report))
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), "--grype", str(path)], capture_output=True, text=True
+    )
+
+
+def test_an_unexcepted_match_fails(tmp_path):
+    r = _run(tmp_path, {"matches": [_match("GHSA-test-0001")], "ignoredMatches": []})
+    assert r.returncode != 0
+    assert PKG in r.stdout + r.stderr
+
+
+def test_a_match_grype_was_told_to_ignore_still_fails(tmp_path):
+    # A .grype.yaml `ignore:` rule moves a match into ignoredMatches. Suppressions belong in
+    # exceptions.md (reason, approver, expiry), so an ignored match is still a finding.
+    r = _run(tmp_path, {"matches": [], "ignoredMatches": [_match("GHSA-test-0002")]})
+    assert r.returncode != 0
+    assert PKG in r.stdout + r.stderr

@@ -56,6 +56,8 @@ jobs:
           # inference/zoro-1/test_decide_cpu.py: image requests need Pillow, the /v1/decide handler test
           # needs FastAPI's TestClient (httpx); both skip without them.
           pip install pillow fastapi httpx
+          # tools/test_check_advisories.py runs check_advisories.py, which reads exceptions.md with pyyaml
+          pip install pyyaml==6.0.3
           pip install -e . --no-deps
       - name: Run CPU-safe tests
         # No paths here on purpose: pytest ignores `testpaths` whenever paths are passed on

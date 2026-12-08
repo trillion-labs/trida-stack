@@ -25,11 +25,12 @@
 #
 # Named *-lock.txt rather than .lock so syft's requirements cataloger matches it.
 #
-# Generated with uv 0.11.27, run in this directory:
+# Generated with uv 0.11.27 (filelock bump checked with 0.13.7: same output), run in this directory:
 #   uv pip compile requirements.in \
 #     --override overrides.txt \
 #     -c validated-freeze.txt \
 #     --exclude-newer 2026-10-30T12:00:00Z \
+#     --exclude-newer-package filelock=2026-11-23T00:00:00Z \
 #     --python-version 3.12 \
 #     --python-platform x86_64-manylinux_2_28 \
 #     --extra-index-url https://download.pytorch.org/whl/cu128 \
@@ -46,9 +47,9 @@
 # from it. --exclude-newer fixes the resolution date, so the floored packages and the build backend,
 # which the freeze does not pin, resolve to the releases of that date: the command above reproduces
 # everything below this header byte for byte. Move the cutoff only on purpose, and review the pins
-# that change.
+# that change. filelock alone has a later cutoff, for 4.3.0 (GHSA-v72p-9mx4-gh3c and 16 more, 2026-12-04).
 #
-# Python 3.12 (not trida's 3.10): filelock 4.2.4, pillow 13 and multidict 7.2 need >= 3.11.
+# Python 3.12 (not trida's 3.10): filelock 4.3, pillow 13 and multidict 7.2 need >= 3.11.
 # Resolution needs the cu128 index (with unsafe-best-match) only for torchao, torchaudio, torchcodec
 # and torchvision. torch itself is the PyPI 2.9.1 build (CUDA 12.8 runtime), and the four builds must
 # match it: torchaudio refuses to import when its CUDA differs from torch's. With the +cu129 builds of
@@ -204,7 +205,7 @@ fastapi==0.138.2
     # via
     #   -c validated-freeze.txt
     #   sglang
-filelock==4.2.4
+filelock==4.3.0
     # via
     #   -r requirements.in
     #   blobfile

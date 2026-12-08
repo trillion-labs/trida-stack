@@ -52,6 +52,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fetches `decision_head.pt`. The MLX converter still writes `jev_head.safetensors`, so folders it converts
   keep loading in older MLX builds. Older `serve_decide.py`, MLX builds and Zoro-1 Chat apps do not look for
   `decision_head.pt` and lose `/v1/systemone` on the renamed Zoro-1; update them.
+- MLX package (`inference/zoro-1/mlx`): requires Python 3.11 or later (was 3.10; `uv sync` already used
+  3.12). Pillow 13 and filelock 4.1.1+, which fix the advisories under Security, dropped 3.10.
+- CI: `supply-chain.yml` runs the release's advisory gate (syft + grype over the tracked tree, every
+  lockfile including `uv.lock`) on every PR, push and weekly, so a lock the pip-audit steps don't read
+  fails on the PR instead of at release. An advisory in any lock now fails PRs unless that advisory already
+  has an exception (exceptions match by advisory id or alias). `check_advisories.py` also counts matches a
+  `.grype.yaml` told grype to ignore: suppressions belong in `exceptions.md`. Cutting a release
+  (GOVERNANCE.md) now needs Supply chain green, from a run that day.
 - MLX server: `tool_choice: "none"` now keeps the tool schemas in the prompt and bans `<tool_call>`
   (before, the tools were dropped from the prompt), so clients sending it (evals, Hermes) get a different
   prompt than earlier baselines.
@@ -349,6 +357,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tools/check_first_party.py` fails CI when a listed login stops resolving.
 
 ### Security
+
+- `filelock` 4.3.0 everywhere: 17 advisories published 2026-12-04 (GHSA-v72p-9mx4-gh3c and others) affect
+  every earlier version, and failed the weekly advisory scan on main. The root `requirements.txt` floor and
+  `requirements-lock.txt`, and the GravityOCR server lock (`inference/gravityocr/sglang`, regenerated with
+  `--exclude-newer-package filelock=…` so only filelock moves past its resolution date); #125 moved
+  `inference/zoro-1` and the vLLM decide lock.
+
+- MLX `uv.lock` (`inference/zoro-1/mlx`): Pillow 13.0.0 (was 12.3.0, 42 advisories), filelock 4.3.0 (was
+  4.0.6, 14, plus the 17 above) and certifi 2026.10.23 (v0.2.0 had 2026.7.22; GHSA-6q48-6c7w-9gw2 is fixed in 2026.10.18). These failed the v0.2.0 release
+  SBOM gate, so v0.2.0 shipped without its SBOM, checksums or attestation; v0.2.1 follows. All three are
+  floored in `pyproject.toml` (filelock and certifi as uv constraints, since they are transitive) and in
+  `requirements.txt`.
 
 - Decision requests never name files. `decide_request.parse` (both copies, SGLang and MLX) takes an image only
   in memory: a PIL image, base64 or a data URL. Reading a file moved to `decide_request.open_image(path)`,
