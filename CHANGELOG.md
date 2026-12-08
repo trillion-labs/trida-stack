@@ -364,7 +364,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--exclude-newer-package filelock=…` so only filelock moves past its resolution date); #125 moved
   `inference/zoro-1` and the vLLM decide lock.
 
-- MLX `uv.lock` (`inference/zoro-1/mlx`): Pillow 13.0.0 (was 12.3.0, 42 advisories), filelock 4.3.3 (was
+- MLX `uv.lock` (`inference/zoro-1/mlx`): Pillow 13.0.0 (was 12.3.0, 42 advisories), filelock 4.3.0 (was
   4.0.6, 14, plus the 17 above) and certifi 2026.10.23 (v0.2.0 had 2026.7.22; GHSA-6q48-6c7w-9gw2 is fixed in 2026.10.18). These failed the v0.2.0 release
   SBOM gate, so v0.2.0 shipped without its SBOM, checksums or attestation; v0.2.1 follows. All three are
   floored in `pyproject.toml` (filelock and certifi as uv constraints, since they are transitive) and in

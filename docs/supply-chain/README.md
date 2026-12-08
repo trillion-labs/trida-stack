@@ -87,7 +87,7 @@ recorded hashes additionally detect the history being rewritten under the same r
 | Pinned-commit drift | PR, push | the recorded pin disagreeing with `fetch_kernels.sh` |
 | Action pins | PR, push | a workflow running a GitHub Action from a tag instead of a commit SHA |
 | Dependency advisories | PR, push, weekly | a finding with no unexpired exception, or no report from a GravityOCR lock scan (server or Mac) |
-| Release advisory gate | PR, push, weekly | the release SBOM's own scan (syft + grype over `git archive HEAD`, every lockfile including `uv.lock`) finding something with no exception |
+| Release advisory gate | PR, push, weekly | the release SBOM's own scan (syft + grype over `git archive HEAD`, every lock in the release tarball including `uv.lock`; `demo/` locks: Dependency advisories) finding something with no exception |
 | Fetch recipe | weekly | the recipe or its integrity check failing, or GravityOCR's SGLang patch no longer applying at its pinned commit |
 | Published model card | weekly | HF licence or visibility disagreeing with `COMPLIANCE.md` §4b |
 | Release SBOM | on release | invalid SBOM, or a finding with no exception |
@@ -191,7 +191,7 @@ Apache-2.0 patch.
   installed `--no-deps`, wheels only, from PyPI only): the package versions the Gravity app 0.3.4
   bundles, except Pillow, raised to 13.0.0 for its advisories. It is scanned the same way.
   The MLX package's `inference/zoro-1/mlx/uv.lock` (Python 3.11–3.13) has no pip-audit step; the
-  release advisory gate covers it and every other lock, because it runs the release's scan on
+  release advisory gate covers it and every other lock in the release tarball, because it runs the release's scan on
   each PR, so a new advisory in any lock fails PRs unless that advisory already has an exception
   (`check_advisories.py` matches exceptions by advisory id or alias, in any lock and at any version). v0.2.0 failed
   at release on that lock (Pillow 12.3.0, filelock 4.0.6, certifi 2026.7.22) before this job
