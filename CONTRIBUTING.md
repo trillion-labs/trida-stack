@@ -46,7 +46,7 @@ git remote -v   # should say trida-stack-internal
 
 ## Development environment
 
-Requires **Python 3.10+**.
+Requires **Python 3.11+** (filelock 4.3, which the advisory floors need, has no 3.10 release).
 
 ```bash
 # 1. Clone
@@ -54,7 +54,7 @@ git clone https://github.com/trillion-labs/trida-stack.git
 cd trida-stack
 
 # 2. Virtual environment
-python3.10 -m venv .venv
+python3.11 -m venv .venv
 source .venv/bin/activate
 
 # 3. Install the package (editable) + dev tooling

@@ -7,7 +7,7 @@ name = "trida-stack"
 version = "0.1.0"
 description = "Training and serving stack for Trida two-stream block-diffusion language models"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
 authors = [{ name = "Trillion Labs" }]
 keywords = ["diffusion-language-model", "block-diffusion", "llm", "training", "inference"]
@@ -16,7 +16,7 @@ classifiers = [
   "Intended Audience :: Science/Research",
   "License :: OSI Approved :: Apache Software License",
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
   "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 dynamic = ["dependencies"]
@@ -69,7 +69,7 @@ testpaths = [
 ]
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 line-length = 100
 
 [tool.ruff.lint]

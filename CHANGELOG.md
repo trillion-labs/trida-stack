@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** the training/eval stack and the vLLM plugin require Python 3.11 or later (was 3.10). filelock
+  4.2.1 and later, which the advisory floors need, have no 3.10 release, so `pip install -r requirements.txt`
+  already failed on 3.10. CI runs 3.11. `requirements-lock.txt` is regenerated for 3.11 from the existing pins: it
+  drops the 3.10 backports (`async-timeout`, `exceptiongroup`), adds `pillow`, which `requirements.txt` declared
+  but the lock missed, and pins setuptools 81.0.0, since torch 2.11.0 requires `setuptools<82` (the 84.1.0 pin
+  from #77 could not be installed alongside it). Environments with their own pins stay on 3.10: the
+  HybridDiffusion SGLang backend venv, the GravityOCR scoring venv and Ko-AgentBench's venv.
+- CI: the declared-dependency advisory scans fail when pip-audit writes no report. On 3.10 the root and
+  `inference/zoro-1` scans could not resolve and wrote none, which the gate read as clean.
+
 - Documented a known issue: with CUDA graphs, about 1 self-spec reply in 25–40 decodes into runs of token 0
   (`!!!!`) or comes back empty. Turning graphs off (`CUDA_GRAPH=0`) avoids it, but τ² telecom then fell from 0.939
   to 0.693 in an A/B run (BFCL unchanged), so the suite keeps them on. Which path is faulty is still open.

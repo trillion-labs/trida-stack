@@ -184,7 +184,7 @@ Apache-2.0 patch.
   -- the flags matter, since the resolution is platform-specific. pip-audit reads the declared
   ranges for the first two; the release advisory gate scans the lockfiles themselves, on PRs
   and at release. The GravityOCR lock is scanned as pinned (`pip-audit --no-deps
-  --disable-pip`), since it targets Python 3.12 and CI runs 3.10; that mode skips the
+  --disable-pip`), since it targets Python 3.12 and CI runs 3.11; that mode skips the
   four `+cu128` builds (torchvision, torchaudio, torchao, torchcodec), which PyPI does not
   carry. The GravityOCR Mac engine env (`serve_mac.py`) has its own lock,
   `inference/gravityocr/mac/requirements-lock.txt` (17 packages, Python 3.12 on macOS arm64,

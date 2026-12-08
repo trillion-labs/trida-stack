@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
         with:
-          python-version: "3.10"
+          python-version: "3.11"
       # The PolyForm-NC kernels are fetched at build time, so no dependency scanner
       # sees them and we describe them by hand. This fails when that hand-written
       # record drifts from what fetch_kernels.sh actually checks out.
@@ -47,7 +47,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
         with:
-          python-version: "3.10"
+          python-version: "3.11"
       - run: pip install pip-audit==2.7.3 pyyaml
       # pip-audit reports; the policy gate decides. Findings must be fixed or carry an
       # unexpired entry in docs/supply-chain/exceptions.md -- see that file for why this
@@ -57,9 +57,14 @@ jobs:
           pip-audit -r requirements.txt -f json -o audit-core.json || true
           pip-audit -r inference/zoro-1/requirements.txt -f json -o audit-inference.json || true
           pip-audit --no-deps --disable-pip -r inference/zoro-1/vllm/requirements-decide-lock.txt -f json -o audit-vllm-decide.json || true
+          # The gate reads a missing report as clean. On 3.10 the two resolving scans above wrote none
+          # (filelock>=4.2.1 has no 3.10 release) and passed for months, so a missing report fails here.
+          for r in audit-core.json audit-inference.json audit-vllm-decide.json; do
+            test -s "$r" || { echo "::error::pip-audit wrote no report for $r"; exit 1; }
+          done
       # The GravityOCR server environment is committed as a resolved lock for Python 3.12.
       # --no-deps --disable-pip audits those pins as written instead of resolving them, so
-      # the runner's 3.10 does not matter. The gate reads a missing report as clean, and a
+      # the runner's 3.11 does not matter. The gate reads a missing report as clean, and a
       # scan that cannot run writes none, so a missing or empty report fails here.
       - name: Scan the GravityOCR server lock
         run: |
@@ -191,5 +196,5 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
         with:
-          python-version: "3.10"
+          python-version: "3.11"
       - run: bash tools/verify_fetch.sh

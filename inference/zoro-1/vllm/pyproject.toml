@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "vllm-native-diffusion"
 version = "0.1.0"
 description = "Trida block-diffusion and self-spec (AR-Trust) decoding for vLLM 0.27.x — out-of-tree ModelState plugin (Qwen3.5 two-stream)"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
 authors = [{ name = "Trillion Labs" }]
 # torch is the only hard dependency (enough for the CPU unit test). The vLLM host is an
