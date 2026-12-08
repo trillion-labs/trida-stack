@@ -38,7 +38,6 @@ def test_alias_exception_covers_same_advisory(tmp_path, monkeypatch):
     assert gate.main() == 0
 
 
-
 def _match(vid: str) -> dict:
     return {
         "vulnerability": {"id": vid},

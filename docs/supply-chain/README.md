@@ -192,8 +192,8 @@ Apache-2.0 patch.
   bundles, except Pillow, raised to 13.0.0 for its advisories. It is scanned the same way.
   The MLX package's `inference/zoro-1/mlx/uv.lock` (Python 3.11–3.13) has no pip-audit step; the
   release advisory gate covers it and every other lock, because it runs the release's scan on
-  each PR, so a new advisory in any lock fails PRs unless its package already has an exception
-  (`check_advisories.py` matches exceptions by package name, not version). v0.2.0 failed
+  each PR, so a new advisory in any lock fails PRs unless that advisory already has an exception
+  (`check_advisories.py` matches exceptions by advisory id or alias, in any lock and at any version). v0.2.0 failed
   at release on that lock (Pillow 12.3.0, filelock 4.0.6, certifi 2026.7.22) before this job
   existed. The release still scans later, against a newer advisory database, so the two can
   still disagree; the weekly run narrows that gap.

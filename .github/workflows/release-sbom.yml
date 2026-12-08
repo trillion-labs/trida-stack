@@ -87,6 +87,11 @@ jobs:
           jq -e '.bomFormat == "CycloneDX" and .specVersion and (.components | length > 0)' "$CDX" > /dev/null
           echo "SPDX packages:    $(jq '.packages   | length' "$SPDX")"
           echo "CycloneDX comps:  $(jq '.components | length' "$CDX")"
+          # syft always lists the scanned directory itself as a package, so the count above is never 0:
+          # require Python packages, which is what every lock here should yield.
+          pypi='[.packages[] | select(any(.externalRefs[]?; (.referenceLocator // "") | startswith("pkg:pypi/")))] | length'
+          jq -e "($pypi) > 0" "$SPDX" > /dev/null || { echo "::error::the SBOM lists no PyPI packages"; exit 1; }
+          echo "PyPI packages: $(jq "$pypi" "$SPDX")"
 
       # Scan reports; the exception policy decides. Same gate as the PR workflow.
       - name: Scan the SBOM
@@ -97,10 +102,13 @@ jobs:
           output-format: json
           fail-build: false
 
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+        with:
+          python-version: "3.12"
       - name: Enforce the exception policy
         run: |
           set -euo pipefail
-          pip install pyyaml
+          pip install pyyaml==6.0.3
           python tools/check_advisories.py --grype "${{ steps.scan.outputs.json }}"
 
       - name: Attest build provenance
