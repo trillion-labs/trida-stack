@@ -53,7 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keep loading in older MLX builds. Older `serve_decide.py`, MLX builds and Zoro-1 Chat apps do not look for
   `decision_head.pt` and lose `/v1/systemone` on the renamed Zoro-1; update them.
 - MLX package (`inference/zoro-1/mlx`): requires Python 3.11 or later (was 3.10; `uv sync` already used
-  3.12). Pillow 13 and filelock 4.2, which fix the advisories under Security, dropped 3.10.
+  3.12). Pillow 13 and filelock 4.2+, which fix the advisories under Security, dropped 3.10.
 - CI: `supply-chain.yml` runs the release's advisory gate (syft + grype over the tracked tree, every
   lockfile including `uv.lock`) on every PR, push and weekly, so a lock the pip-audit steps don't read
   fails on the PR instead of at release. An advisory in any lock now fails PRs unless its package already
@@ -358,8 +358,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- MLX `uv.lock` (`inference/zoro-1/mlx`): Pillow 13.0.0 (was 12.3.0, 42 advisories), filelock 4.2.10 (was
-  4.0.6, 14) and certifi 2026.10.23 (was 2026.7.22, GHSA-6q48-6c7w-9gw2). These failed the v0.2.0 release
+- `filelock` 4.3.0 everywhere: 17 advisories published 2026-12-04 (GHSA-v72p-9mx4-gh3c and others) affect
+  every earlier version, and failed the weekly advisory scan on main. The root `requirements.txt` floor and
+  `requirements-lock.txt`, and the GravityOCR server lock (`inference/gravityocr/sglang`, regenerated with
+  `--exclude-newer-package filelock=…` so only filelock moves past its resolution date); #125 moved
+  `inference/zoro-1` and the vLLM decide lock.
+
+- MLX `uv.lock` (`inference/zoro-1/mlx`): Pillow 13.0.0 (was 12.3.0, 42 advisories), filelock 4.3.3 (was
+  4.0.6, 14, plus the 17 below) and certifi 2026.10.23 (was 2026.7.22, GHSA-6q48-6c7w-9gw2). These failed the v0.2.0 release
   SBOM gate, so v0.2.0 shipped without its SBOM, checksums or attestation; v0.2.1 follows. All three are
   floored in `pyproject.toml` (filelock and certifi as uv constraints, since they are transitive) and in
   `requirements.txt`.

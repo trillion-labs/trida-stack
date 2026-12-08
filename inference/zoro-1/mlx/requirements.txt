@@ -4,5 +4,5 @@ mlx-lm>=0.31          # provides the Qwen3.5 gated-delta model + Metal kernel we
 transformers>=4.57    # tokenizer + chat template (tools / enable_thinking)
 huggingface_hub
 pillow>=13            # image input for vision checkpoints; >=13: 12.x advisories (v0.2.0 release gate)
-filelock>=4.2.10      # transitive; 4.0.6: 14 advisories (v0.2.0 release gate)
+filelock>=4.3.0       # transitive; 4.0.6: 14 advisories (v0.2.0 release gate); <4.3.0: 17 more (2026-12-04)
 certifi>=2026.10.23   # transitive; 2026.7.22: GHSA-6q48-6c7w-9gw2
