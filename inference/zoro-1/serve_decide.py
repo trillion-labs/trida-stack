@@ -27,6 +27,7 @@ its serving temperatures. Generation here is causal decoding; the two-stream dec
 import argparse
 import asyncio
 import json
+import math
 import os
 import re
 import time
@@ -147,7 +148,13 @@ def _num(body, key, default, cast):
     v = body.get(key)
     if v is None:
         return default
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or (cast is int and v != int(v)):
+    finite = False
+    if not isinstance(v, bool) and isinstance(v, (int, float)):
+        try:
+            finite = math.isfinite(v)
+        except OverflowError:
+            finite = False
+    if not finite or (cast is int and v != int(v)):
         from fastapi import HTTPException
         raise HTTPException(400, f"{key} must be {'an integer' if cast is int else 'a number'}, got {v!r}")
     return cast(v)
