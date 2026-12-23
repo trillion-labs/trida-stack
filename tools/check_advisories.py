@@ -94,7 +94,9 @@ def findings_from_pip_audit(path: pathlib.Path) -> list[tuple[set[str], str]]:
 def findings_from_grype(path: pathlib.Path) -> list[tuple[set[str], str]]:
     data = json.loads(path.read_text())
     out = []
-    for match in data.get("matches", []):
+    # ignoredMatches too: a .grype.yaml `ignore:` rule must not be a second, unreviewed
+    # exception list. Suppressions live in exceptions.md, with a reason and an expiry.
+    for match in data.get("matches", []) + (data.get("ignoredMatches") or []):
         vuln = match.get("vulnerability", {})
         name = match.get("artifact", {}).get("name", "?")
         ids = {vuln.get("id", "?")}

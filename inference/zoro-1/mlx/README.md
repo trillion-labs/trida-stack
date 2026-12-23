@@ -37,7 +37,7 @@ uv run trida-mlx-agent --workdir ~/some/project "summarize what this repo does"
 ```
 
 The console scripts are aliases for `python -m trida_mlx.<server|agent|convert|verify|bench>`.
-Without uv: `pip install -e .` (or `pip install -r requirements.txt` and run from this directory).
+Without uv: `pip install -e .` (or `pip install -r requirements.txt` and run from this directory), on Python 3.11–3.13.
 
 `uv sync` makes a Python 3.12 `.venv` from `uv.lock`. `convert` resolves the private checkpoint
 (needs `hf auth login`), `verify` checks canvas rows == AR logits and greedy self-spec == greedy AR,

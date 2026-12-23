@@ -19,6 +19,10 @@
 /.github/dependabot.yml          @guks-trl @usik-luke-trl
 /.github/CODEOWNERS              @guks-trl @usik-luke-trl
 /tools/                          @guks-trl @usik-luke-trl
+# Scanner config would change what the advisory gates scan (the workflows refuse to run with one).
+/.syft*                          @guks-trl @usik-luke-trl
+/.grype*                         @guks-trl @usik-luke-trl
+/.gitattributes                  @guks-trl @usik-luke-trl
 
 # The fetch recipes and SGLang install paths (the two-stream kernels, and each model's sglang/ recipe).
 /train/block_gated_delta_rule/   @guks-trl @usik-luke-trl
