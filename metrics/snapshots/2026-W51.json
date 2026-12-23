@@ -8,24 +8,24 @@
   "metrics": {
     "M-001_first_human_response": {
       "value": {
-        "median_business_hours": 2.13,
-        "p90_business_hours": 25.59,
-        "n": 10
+        "median_business_hours": 21.78,
+        "p90_business_hours": 21.78,
+        "n": 1
       },
-      "status": "good",
-      "note": null
+      "status": "partial",
+      "note": "sample of 1; too small for a trend"
     },
     "M-002_no_response_rate_pct": {
-      "value": 23.1,
+      "value": 66.7,
       "status": "good",
-      "numerator": 3,
-      "denominator": 13
+      "numerator": 2,
+      "denominator": 3
     },
     "M-003_sla_attainment_pct": {
       "value": 100.0,
-      "status": "good",
-      "numerator": 10,
-      "denominator": 10,
+      "status": "partial",
+      "numerator": 1,
+      "denominator": 1,
       "threshold_business_days": 2,
       "note": "threshold is PROVISIONAL -- observation period, no committed target"
     },
@@ -49,27 +49,27 @@
     "why": "Reported separately, never merged into M-001..M-003. The external series is the contributor-experience metric; this one is the maintainer-responsiveness metric. Keeping both means a period with no outside contributors still produces a measured number instead of a row of nulls that cannot be told apart from not measuring at all.",
     "M-101_first_human_response": {
       "value": {
-        "median_business_hours": 18.02,
-        "p90_business_hours": 199.99,
+        "median_business_hours": 6.56,
+        "p90_business_hours": 174.3,
         "max_business_hours": 217.2,
-        "n": 26
+        "n": 35
       },
       "status": "good",
       "note": null
     },
-    "items": 85,
-    "authors": 4,
-    "responded": 26,
-    "closed_without_an_outside_response": 59,
+    "items": 95,
+    "authors": 6,
+    "responded": 35,
+    "closed_without_an_outside_response": 60,
     "not_a_rate": "Deliberately a count, not a percentage. Most first-party items are a maintainer opening and merging their own work, which never waited for anyone -- expressing that as a no-response RATE produces a large number that reads as neglect and means nothing. M-002 is the rate that carries meaning, over external items."
   },
   "population": {
     "scope": "external contributors only",
-    "external_items": 13,
-    "external_authors": 4,
-    "internal_items_excluded": 85,
-    "responded": 10,
-    "unanswered": 3
+    "external_items": 3,
+    "external_authors": 2,
+    "internal_items_excluded": 95,
+    "responded": 1,
+    "unanswered": 2
   },
   "limitations": [
     "Business hours exclude weekends but NOT public holidays.",
@@ -198,7 +198,7 @@
     },
     {
       "number": 96,
-      "population": "external",
+      "population": "internal",
       "responded": true,
       "business_hours": 0.37
     },
@@ -216,13 +216,13 @@
     },
     {
       "number": 93,
-      "population": "external",
+      "population": "internal",
       "responded": true,
       "business_hours": 0.84
     },
     {
       "number": 92,
-      "population": "external",
+      "population": "internal",
       "responded": false
     },
     {
@@ -239,13 +239,13 @@
     },
     {
       "number": 89,
-      "population": "external",
+      "population": "internal",
       "responded": true,
       "business_hours": 3.41
     },
     {
       "number": 88,
-      "population": "external",
+      "population": "internal",
       "responded": true,
       "business_hours": 0.64
     },
@@ -263,19 +263,19 @@
     },
     {
       "number": 85,
-      "population": "external",
+      "population": "internal",
       "responded": true,
       "business_hours": 22.12
     },
     {
       "number": 83,
-      "population": "external",
+      "population": "internal",
       "responded": true,
       "business_hours": 25.59
     },
     {
       "number": 82,
-      "population": "external",
+      "population": "internal",
       "responded": true,
       "business_hours": 43.34
     },
@@ -286,7 +286,7 @@
     },
     {
       "number": 80,
-      "population": "external",
+      "population": "internal",
       "responded": true,
       "business_hours": 0.28
     },
@@ -303,7 +303,7 @@
     },
     {
       "number": 72,
-      "population": "external",
+      "population": "internal",
       "responded": true,
       "business_hours": 0.77
     },
