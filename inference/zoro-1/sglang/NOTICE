@@ -29,6 +29,14 @@ Patch — self_spec_eval_fixes.patch
   decoding, and two fixes in the dllm scheduler (KV-slot leak, prefill
   out-of-memory). Pure code; no model weights.
 ------------------------------------------------------------------------------
+Patch — unclosed_reasoning.patch
+  Opt-in: returns a reply that never closes its reasoning block as content.
+  Pure code; no model weights.
+------------------------------------------------------------------------------
+
+The changes Trillion Labs makes in these patches (the added lines) are licensed
+under the Apache License, Version 2.0. The upstream lines they quote, as context
+or removals, stay under their upstream licence.
 
 Because the HybridDiffusion base is distributed under the PolyForm Noncommercial
 License 1.0.0, the resulting patched backend inherits that license's

@@ -18,13 +18,13 @@ this repository**. They are **PolyForm Noncommercial 1.0.0** upstream code that 
 [`COMPLIANCE.md`](COMPLIANCE.md) §1b and [`NOTICE`](NOTICE)):
 
 - `train/block_gated_delta_rule/fetch_kernels.sh` + `trillion_mods.patch`
-- `inference/zoro-1/sglang/two_stream_diffusion.patch` + `self_spec_eval_fixes.patch` (`build_backend.sh`)
+- `inference/zoro-1/sglang/two_stream_diffusion.patch` + `self_spec_eval_fixes.patch` + `unclosed_reasoning.patch` (`build_backend.sh`)
 - `inference/zoro-1/vllm/vllm_native_diffusion/KERNELS.md`
 
 **The two-stream training and diffusion-serving paths are noncommercial-only.**
-Please do not paste, vendor, or otherwise redistribute those kernels (or Trillion's
-patches against them) into this Apache-2.0 repository in a PR — patches must stay as
-fetch/patch recipes. The rest of the repo (HF/AR model code, data/eval/serving glue,
+Please do not paste or vendor those kernels, or a patched copy of them, into this
+Apache-2.0 repository in a PR. Changes to them go in as patch files, like
+`trillion_mods.patch`. The rest of the repo (HF/AR model code, data/eval/serving glue,
 benchmark wrappers) is Apache-2.0 and contributions there are unrestricted.
 
 ---

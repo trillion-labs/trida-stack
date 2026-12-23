@@ -31,6 +31,8 @@ cd <repo>/train/block_gated_delta_rule && patch -p1 < trillion_mods.patch
 
 ## License
 
-The fetched kernels and `trillion_mods.patch` derive from HybridDiffusion and are
-**PolyForm Noncommercial 1.0.0** (`LICENSE.HybridDiffusion`, `NOTICE.HybridDiffusion`).
-They are noncommercial and are not covered by this repo's Apache-2.0 license.
+The fetched kernels, and the patched copy `fetch_kernels.sh` produces, are **PolyForm
+Noncommercial 1.0.0** (`LICENSE.HybridDiffusion`, `NOTICE.HybridDiffusion`). They are
+noncommercial and are not covered by this repo's Apache-2.0 license. In
+`trillion_mods.patch`, the lines Trillion Labs adds are Apache-2.0; the upstream lines it
+quotes stay under their upstream licence. See [`COMPLIANCE.md`](../../COMPLIANCE.md) §1b.
