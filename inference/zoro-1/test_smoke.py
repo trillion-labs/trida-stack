@@ -298,6 +298,23 @@ def test_mmlu_extract_reads_the_usual_forms():
     assert ev.mmlu_extract("The answer is (a) because ...") == "A"
 
 
+def test_gsm8k_extract_reads_the_final_number():
+    import eval as ev
+    for reply, want in [
+        ("He pays $18.00", "18"),                       # was 00
+        ("It is 5 apples, yes", "5"),                   # was empty: the last comma counted as a number
+        ("The answer is 42.5", "42.5"),                 # was 5
+        ("\\boxed{18.00}", "18"),                       # was 18.00, which never equals the gold 18
+        ("\\boxed{\\$1,000.00}", "1000"),
+        ("The answer is 1,234.", "1234"),
+        ("First 3, then 4. So 12.", "12"),
+        ("\\boxed{18}", "18"),
+        ("\\boxed{100}", "100"),                        # zeros of a whole number stay
+        ("</think>no number here", "?"),
+    ]:
+        assert ev.gsm8k_extract(reply) == want, reply
+
+
 def test_eval_summary_records_which_problems_ran():
     # summary.json must say which problems were asked, not just how many: a shard of a bigger subsample has the
     # same n but different problems

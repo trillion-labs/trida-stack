@@ -45,10 +45,12 @@ def gsm8k_prompt(q):
 def gsm8k_extract(c):
     boxed = re.findall(r"\\boxed\{([^}]+)\}", c)
     if boxed:
-        return boxed[-1].replace(",", "").replace("$", "").replace("\\", "").strip()
-    after = c.split("</think>")[-1] if "</think>" in c else c
-    nums = re.findall(r"[\d,]+", after)
-    return nums[-1].replace(",", "") if nums else "?"
+        answer = boxed[-1].replace(",", "").replace("$", "").replace("\\", "").strip()
+    else:
+        after = c.split("</think>")[-1] if "</think>" in c else c
+        nums = re.findall(r"\d[\d,]*(?:\.\d+)?", after)
+        answer = nums[-1].replace(",", "") if nums else "?"
+    return re.sub(r"^(\d+)\.0+$", r"\1", answer)  # the gold answers are whole numbers: 18.00 is 18
 
 
 # ---- mmlu_pro -----------------------------------------------------------
