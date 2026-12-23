@@ -1,4 +1,4 @@
-# torch 2.11.0
+# torch 2.13.0
 
 | | |
 |---|---|
@@ -40,15 +40,17 @@ from this record.
 
 ## Decision
 
-Adopt, pinned exactly. `requirements.txt` has `torch==2.11.0`
+Adopt, pinned exactly. `requirements.txt` has `torch==2.13.0` (2.11.0 until 2026-12;
+2.13.0 fixes PYSEC-2025-194 and lifts 2.11's `setuptools<82` cap)
 because the CUDA build must match the driver and the compiled kernels on the
 training boxes; a floating torch silently breaks a cluster.
 
 ## Scope (amended 2026-10-30)
 
-This decision covers the environments resolved from `requirements.txt` and
-`inference/zoro-1/requirements.txt`. The `==2.11.0` pin and its reasoning stand there
-unchanged.
+This decision covers the environments resolved from `requirements.txt`. The `==2.13.0`
+pin and its reasoning stand there. The benchmark serving venvs
+(`benchmark/serving/setup_serve_venv.sh`, `benchmark/bfcl_v4/register_bfcl.sh`) keep
+torch 2.11.0 with transformers 4.57.1, for Trida-7B-Preview's remote code.
 
 `inference/gravityocr/` runs in a separate Python 3.12 environment, built from
 `inference/gravityocr/sglang/requirements-lock.txt` and never installed together with
@@ -58,7 +60,7 @@ torchvision and torchaudio) are built against it. That pin is recorded and owned
 [`0010-sglang-gravityocr.md`](0010-sglang-gravityocr.md). Its advisories are in
 [`exceptions.md`](../../supply-chain/exceptions.md) (PYSEC-2026-2286, PYSEC-2025-195,
 PYSEC-2026-139 and the existing PYSEC-2025-194). It moves only with an SGLang rebase.
-That rebase is not a reason to change the 2.11.0 pin here, and the 2.11.0 pin is not a
+That rebase is not a reason to change the 2.13.0 pin here, and the 2.13.0 pin is not a
 reason to change that one.
 
 ## Obligations we take on

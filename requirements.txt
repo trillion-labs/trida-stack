@@ -1,11 +1,12 @@
 # Core runtime dependencies for trida-stack (training + inference/eval CLIs).
 # Read by pyproject.toml ([tool.setuptools.dynamic]); keep comments on their own lines.
 #
-# torch: install the CUDA 12.8 build to match your driver, e.g.
-#   uv pip install --index-url https://download.pytorch.org/whl/cu128 torch==2.11.0
+# torch: install the build that matches your driver. PyPI's is CUDA 13.0 (driver 580 or later).
+# On a CUDA 12 driver (tested on 570) use the CUDA 12.9 build; 2.13 has no cu128 wheel:
+#   uv pip install --index-url https://download.pytorch.org/whl/cu129 torch==2.13.0
 # The two-stream training kernels are fetched separately (PolyForm-NC, not bundled);
 # see train/block_gated_delta_rule/README.md.
-torch==2.11.0
+torch==2.13.0
 numpy
 # >=5.0.1: GHSA-379c-qx7v-6h59 path traversal in folder-based builders.
 # Unpinned, this resolved to 2.14.4.
