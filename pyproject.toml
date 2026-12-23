@@ -61,6 +61,7 @@ testpaths = [
   "tools/test_check_model_card.py",
   "tools/test_check_supply_chain.py",
   "tools/test_check_advisories.py",
+  "tools/test_claim_issue.py",
   "train/test_stream_pack.py",
   "train/test_vlm.py",
   "train/test_decision.py",
