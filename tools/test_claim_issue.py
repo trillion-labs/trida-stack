@@ -1,4 +1,4 @@
-"""`/take` assigns one person per issue and one good first issue per person."""
+"""`/take` assigns one person per issue, one good first issue per person, one open help wanted issue at a time."""
 import importlib.util
 import json
 from pathlib import Path
@@ -89,6 +89,30 @@ def test_a_merged_pr_that_closed_anything_else_does_not_count(monkeypatch, tmp_p
 def test_a_labelled_pull_request_does_not_count_as_an_issue(monkeypatch, tmp_path):
     github = run(monkeypatch, tmp_path, FakeGitHub(held=[{"number": 3, "pull_request": {}}]))
     assert github.assigned == ["newcomer"]
+
+
+def test_help_wanted_is_open_to_someone_who_already_finished_issues(monkeypatch, tmp_path):
+    github = run(monkeypatch, tmp_path, FakeGitHub(
+        labels=["help wanted", "bug"], closed_by_merged_prs=[(3, "o/r", "good first issue")]))
+    assert github.assigned == ["newcomer"]
+    assert github.queries == [{"assignee": "newcomer", "state": "open"}]
+
+
+def test_help_wanted_is_one_open_issue_at_a_time(monkeypatch, tmp_path):
+    github = run(monkeypatch, tmp_path, FakeGitHub(labels=["help wanted"], held=[{"number": 3, "state": "open"}]))
+    assert github.assigned == []
+    assert "#3" in github.comments[0]
+
+
+def test_an_open_pull_request_does_not_block_help_wanted(monkeypatch, tmp_path):
+    github = run(monkeypatch, tmp_path, FakeGitHub(labels=["help wanted"], held=[{"number": 3, "pull_request": {}}]))
+    assert github.assigned == ["newcomer"]
+
+
+def test_an_issue_with_both_labels_follows_the_good_first_issue_limit(monkeypatch, tmp_path):
+    github = run(monkeypatch, tmp_path, FakeGitHub(
+        labels=["help wanted", "good first issue"], closed_by_merged_prs=[(3, "o/r", "good first issue")]))
+    assert github.assigned == []
 
 
 def test_repeating_take_on_your_own_issue_stays_quiet(monkeypatch, tmp_path):

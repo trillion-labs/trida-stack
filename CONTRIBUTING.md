@@ -36,6 +36,10 @@ and it is assigned to you. It is one person per issue and one good first issue p
 so that everyone gets a turn. An issue that your merged pull request closed counts too, even if you
 did not `/take` it. If you can no longer work on it, say so on the issue.
 
+To keep contributing after that, `/take` any open
+[help wanted issue](https://github.com/trillion-labs/trida-stack/issues?q=is%3Aopen+label%3A%22help+wanted%22+no%3Aassignee).
+You can do as many of these as you like, one at a time.
+
 ## Maintainers only: the push guard
 
 **Working from a fork or a clone of the public repository? Skip this section.** The guard
