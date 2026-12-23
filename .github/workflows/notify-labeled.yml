@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
         with:
-          python-version: "3.10"
+          python-version: "3.11"
       # Repository webhooks subscribe by event type and cannot filter on labels, so
       # "tell the channel when something is marked help wanted" has to run here, where
       # the label is in the event payload. Unwatched labels exit quietly -- a channel

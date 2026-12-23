@@ -171,7 +171,9 @@ finding into a decision that comes back around.
     Reported today against setuptools 80.10.2 in inference/zoro-1/vllm/requirements-decide-lock.txt,
     the Linux vLLM decision environment, which builds and publishes no sdist. vLLM requires
     setuptools <81 on Python 3.12 (0.32.0 to 0.35.0), so the 83.0.0 fix cannot be taken there.
-    The root and inference/gravityocr/ locks are already on fixed versions.
+    Also reported against setuptools 81.0.0 in requirements-lock.txt: torch 2.11.0 requires
+    setuptools<82, so the training stack gets the fix with torch 2.13.0 (#78). It publishes no
+    sdist either. The inference/gravityocr/ lock is already on a fixed version.
   approver: Trillion Labs research team
   re_reviewed: 2026-12-23, evidence rewritten for the environment it now covers.
   expires: 2027-06-30
@@ -498,14 +500,17 @@ finding into a decision that comes back around.
   status: not_affected
   reason: >-
     Windows drive-qualified path escape during legacy Wheel.install_as_egg installation.
-    This exception applies only to the locked Linux x86_64 / Python 3.12 vLLM decision
-    environment (setuptools 80.10.2). Windows deployment is not covered.
+    This exception applies only to two locked Linux x86_64 environments: the Python 3.12 vLLM
+    decision environment (setuptools 80.10.2) and the Python 3.11 training/eval stack
+    (requirements-lock.txt, setuptools 81.0.0). Windows deployment is not covered.
   evidence: >-
     The upstream advisory identifies Windows path handling in legacy wheel installation.
     The H100 serving environment is Linux, installs through uv pip sync from
     inference/zoro-1/vllm/requirements-decide-lock.txt, and never installs packages at runtime.
     The serving code does not call install_as_egg. setuptools 84.1.0 fixes it but conflicts
     with vLLM 0.32.0's setuptools>=78.1.1,<81 requirement on Python 3.12.
+    The training stack runs on the Linux GPU cluster and never calls install_as_egg; there
+    setuptools is held below 82 by torch 2.11.0 (setuptools<82; torch 2.13.0 lifts it).
     Approval: https://github.com/trillion-labs/trida-stack/pull/93#issuecomment-6906768396
     Advisory: https://github.com/advisories/GHSA-xmj3-9gf7-h52w
     Re-reviewed 2026-12-23: the advisory is unchanged (low, Windows only); no file in this
@@ -513,7 +518,8 @@ finding into a decision that comes back around.
     still requires setuptools <81 on Python 3.12.
   follow_up: >-
     Re-review by 2027-12-15, or earlier on platform, installation-path or lock changes.
-    Replace the pin with a fixed compatible release when vLLM permits it.
+    Replace the pin with a fixed compatible release when vLLM permits it, and in the
+    training stack with the torch 2.13.0 upgrade (#78).
   approver: usik-luke-trl
   expires: 2027-12-15
 

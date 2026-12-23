@@ -1,6 +1,7 @@
 """check_advisories.py: what counts as a finding.
 
-Package exceptions apply only to the advisory and aliases they name (called in-process), and
+Package exceptions apply only to the advisory and aliases they name, and only to the package
+they name (called in-process); a report path that is missing or empty fails; and
 --grype runs the script the way the workflows do, on a report written to a temp dir. The grype
 package name is made up, so no entry in docs/supply-chain/exceptions.md can cover it.
 """
@@ -23,7 +24,7 @@ def test_one_exception_does_not_cover_another_advisory(tmp_path, monkeypatch, ca
     audit = tmp_path / "audit.json"
     audit.write_text(json.dumps({"dependencies": [{"name": "example", "vulns": [
         {"id": "old", "aliases": ["old-alias"]}, {"id": "new", "aliases": []}]}]}))
-    monkeypatch.setattr(gate, "load_exceptions", lambda: ({"old-alias": {}}, []))
+    monkeypatch.setattr(gate, "load_exceptions", lambda: ({"old-alias": {"component": "example"}}, []))
     monkeypatch.setattr(sys, "argv", ["check_advisories", "--pip-audit", str(audit)])
     assert gate.main() == 1
     assert "example: new" in capsys.readouterr().out
@@ -33,7 +34,7 @@ def test_alias_exception_covers_same_advisory(tmp_path, monkeypatch):
     audit = tmp_path / "audit.json"
     audit.write_text(json.dumps({"dependencies": [{"name": "example", "vulns": [
         {"id": "primary", "aliases": ["alias"]}]}]}))
-    monkeypatch.setattr(gate, "load_exceptions", lambda: ({"alias": {}}, []))
+    monkeypatch.setattr(gate, "load_exceptions", lambda: ({"alias": {"component": "example"}}, []))
     monkeypatch.setattr(sys, "argv", ["check_advisories", "--pip-audit", str(audit)])
     assert gate.main() == 0
 
@@ -89,3 +90,53 @@ def test_a_match_grype_was_told_to_ignore_still_fails(tmp_path):
     r = _run(tmp_path, {"matches": [], "ignoredMatches": [_match("GHSA-test-0002")]})
     assert r.returncode != 0
     assert PKG in r.stdout + r.stderr
+
+
+def test_exception_for_another_package_does_not_cover_the_same_advisory(tmp_path, monkeypatch, capsys):
+    # A mitigation written for one package (and one environment) says nothing about another
+    # package that happens to carry the same advisory id.
+    audit = tmp_path / "audit.json"
+    audit.write_text(json.dumps({"dependencies": [{"name": "other-pkg", "vulns": [
+        {"id": "shared", "aliases": []}]}]}))
+    monkeypatch.setattr(gate, "load_exceptions", lambda: ({"shared": {"component": "example"}}, []))
+    monkeypatch.setattr(sys, "argv", ["check_advisories", "--pip-audit", str(audit)])
+    assert gate.main() == 1
+    assert "other-pkg: shared" in capsys.readouterr().out
+
+
+def test_component_match_ignores_case_and_separators(tmp_path, monkeypatch):
+    # grype reports "PyYAML", pip-audit "pyyaml"; PEP 503 normalisation makes them one package.
+    audit = tmp_path / "audit.json"
+    audit.write_text(json.dumps({"dependencies": [{"name": "Some_Pkg.x", "vulns": [
+        {"id": "adv", "aliases": []}]}]}))
+    monkeypatch.setattr(gate, "load_exceptions", lambda: ({"adv": {"component": "some-pkg-x"}}, []))
+    monkeypatch.setattr(sys, "argv", ["check_advisories", "--pip-audit", str(audit)])
+    assert gate.main() == 0
+
+
+def test_a_missing_or_empty_report_fails(tmp_path):
+    # A scan that could not run writes no report; reading that as "no findings" is a silent pass.
+    empty = tmp_path / "empty.json"
+    empty.write_text("")
+    for flag, path in [("--grype", tmp_path / "missing.json"), ("--pip-audit", tmp_path / "missing.json"),
+                       ("--grype", empty)]:
+        r = subprocess.run([sys.executable, str(SCRIPT), flag, str(path)], capture_output=True, text=True)
+        assert r.returncode != 0, (flag, path, r.stdout)
+        assert "no report" in r.stdout + r.stderr
+
+
+def test_expires_that_is_not_a_date_fails(tmp_path, monkeypatch):
+    # A quoted date is a string, which the expiry check used to skip: it never expired.
+    md = tmp_path / "exceptions.md"
+    md.write_text("""```yaml
+- id: X-1
+  component: example
+  status: not_affected
+  reason: r
+  approver: a
+  expires: "2020-01-01"
+```
+""")
+    monkeypatch.setattr(gate, "EXCEPTIONS", md)
+    _, problems = gate.load_exceptions()
+    assert any("expires" in p and "X-1" in p for p in problems), problems
