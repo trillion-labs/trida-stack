@@ -43,6 +43,15 @@ uv run --no-project --with jupyter --with httpx --with pyyaml jupyter lab jev_ro
 
 Run all cells. Prefix the launch command with `ZORO_MOCK=1` to see all four scripted paths without a model. A hosted notebook needs its own network route to the configured server.
 
+## Test
+
+The notebook must run top to bottom in mock mode, and its last cell checks the four routes:
+
+```sh
+cd demo/zoro-1/jev-router
+ZORO_MOCK=1 uv run --no-project --with jupyter --with httpx --with pyyaml jupyter nbconvert --to notebook --execute jev_router.ipynb --output /tmp/out.ipynb
+```
+
 ## 한국어
 
 Jev Router는 Zoro-1의 의사결정 헤드로 프롬프트를 먼저 검사하고, 응답이 허용되면 추론 수준과 적용할 `SKILL.md`를 선택하는 노트북입니다.
@@ -81,3 +90,12 @@ uv run --no-project --with jupyter --with httpx --with pyyaml jupyter lab jev_ro
 ```
 
 노트북의 모든 셀을 위에서부터 실행합니다. 모델 없이 네 가지 예시를 보려면 실행 명령 앞에 `ZORO_MOCK=1`을 붙입니다. 호스팅된 노트북에서 모델을 사용하려면 해당 환경에서 서버에 접속할 수 있어야 합니다.
+
+### 테스트
+
+모의 모드에서 노트북이 처음부터 끝까지 실행되어야 하며, 마지막 셀이 네 가지 경로를 확인합니다.
+
+```sh
+cd demo/zoro-1/jev-router
+ZORO_MOCK=1 uv run --no-project --with jupyter --with httpx --with pyyaml jupyter nbconvert --to notebook --execute jev_router.ipynb --output /tmp/out.ipynb
+```
