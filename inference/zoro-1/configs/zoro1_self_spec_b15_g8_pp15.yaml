@@ -1,0 +1,16 @@
+# Zoro-1 self-speculative decoding with presence penalty 1.5: the agentic-eval setting (benchmark/agentic/).
+# Otherwise the model-card config: generation block 8 (block_diffusion.json bd=8),
+# bd_bidir_shift, 15 positions per forward pass; temperature 1.0 / top-k 20 / top-p 0.95.
+variant: bd_bidir_shift
+block_size: 15
+gen_block_size: 8
+mask_id: 248077   # mask token id of the served checkpoint (model-specific)
+causal_prefill: true
+temperature: 1.0
+top_k: 20
+top_p: 0.95
+use_spec_verify: true
+draft_mode: strict_truncated
+# Subtracted from the logit of every token the request has already generated (needs self_spec_eval_fixes.patch
+# and SGLANG_DLLM_PRESENCE_ROWS > 0 at serve time, e.g. 512). Without it the model can repeat a tool call in a loop.
+presence_penalty: 1.5

@@ -1,0 +1,131 @@
+diff --git a/evaluate.py b/evaluate.py
+index c8ea8ee..cdeba6e 100644
+--- a/evaluate.py
++++ b/evaluate.py
+@@ -81,6 +81,8 @@ def singlecall_eval_options(f):
+ 
+ 
+ def get_file_paths(test_prefix, model_name, tools_type=None):
++    # OpenRouter-style model ids contain '/', which breaks output paths
++    model_name = model_name.replace('/', '_')
+     output_path = f'{REPO_PATH}/output/'
+     utils.create_directory(output_path)
+     
+@@ -185,7 +187,7 @@ def run_evaluate(
+             local_inference.kill_vllm(process_meta)
+         
+         # Get LLM judge name from config
+-        cfg = json.loads(open(f'{REPO_PATH}/config/openai.cfg', 'r').read())
++        cfg = json.loads(open(os.environ.get('FC_JUDGE_CFG') or f'{REPO_PATH}/config/openai.cfg', 'r').read())
+         llm_judge_name = cfg.get('api_version', 'unknown')
+         
+         EvaluationHandler(eval_type).evaluate(
+diff --git a/src/api_executor.py b/src/api_executor.py
+index daccf3d..44e6aaa 100644
+--- a/src/api_executor.py
++++ b/src/api_executor.py
+@@ -250,7 +250,7 @@ class InhouseModelAPI(AbstractModelAPIExecutor):
+             temperature=api_request['temperature'],
+             messages=api_request['messages'],
+             tools=api_request['tools'],
+-            timeout=30  # 30초 타임아웃
++            timeout=300  # reasoning models can take minutes per response
+         )
+         response_output = self._parse_response(response)
+         return response_output
+diff --git a/src/evaluation_handler.py b/src/evaluation_handler.py
+index 5ceff30..3b34aeb 100644
+--- a/src/evaluation_handler.py
++++ b/src/evaluation_handler.py
+@@ -62,7 +62,7 @@ class EvaluationHandler:
+         self.evaluation_type = evaluation_type
+         # load prompt
+         self.rubric_prompts = self.get_rubric_prompts()
+-        cfg = json.loads(open(f'{REPO_PATH}/config/openai.cfg', 'r').read())
++        cfg = json.loads(open(os.environ.get('FC_JUDGE_CFG') or f'{REPO_PATH}/config/openai.cfg', 'r').read())
+         self.temperature = float(cfg.get('temperature'))
+         self.executor = self.load_api_executor(cfg)
+         self.openai_model = cfg['api_version']
+@@ -99,6 +99,7 @@ class EvaluationHandler:
+             return OpenaiModelAPI(
+                 model=cfg.get('api_version'),
+                 api_key=cfg.get('api_key'),
++                base_url=cfg.get('base_url', 'https://api.openai.com/v1'),
+                 use_eval=True
+             )
+         else:
+@@ -355,17 +356,20 @@ class EvaluationHandler:
+             self.eval_reg.add_eval_output(response_formatter.to_dict())
+         # show evaluate result
+         self.eval_reg.display()
+-        # save evaluate result
+-        eval_raw_fw = open(eval_file_path, write_option)
+-        eval_tsv_fw = open(eval_log_file_path, write_option)
+-        if write_option == 'w':
+-            title = response_formatter.get_tsv_title()
+-            eval_tsv_fw.write(f"{title}\n")
+-        for idx, response_formatter in outputs:
+-            eval_raw_fw.write(f"{json.dumps(response_formatter.to_dict(), ensure_ascii=False)}\n")
+-            eval_tsv_fw.write(f"{response_formatter.to_tsv().strip()}\n")
+-        eval_raw_fw.close()
+-        eval_tsv_fw.close()
++        # save evaluate result — skip the rewrite when there are no NEW outputs (cached-complete run).
++        # Otherwise this both (a) truncates the cached eval files with 'w' and (b) crashed with
++        # UnboundLocalError on `response_formatter`, which only binds inside the loop. (trida-stack fix)
++        if outputs:
++            eval_raw_fw = open(eval_file_path, write_option)
++            eval_tsv_fw = open(eval_log_file_path, write_option)
++            if write_option == 'w':
++                title = outputs[0][1].get_tsv_title()
++                eval_tsv_fw.write(f"{title}\n")
++            for idx, response_formatter in outputs:
++                eval_raw_fw.write(f"{json.dumps(response_formatter.to_dict(), ensure_ascii=False)}\n")
++                eval_tsv_fw.write(f"{response_formatter.to_tsv().strip()}\n")
++            eval_raw_fw.close()
++            eval_tsv_fw.close()
+ 
+         if os.path.isfile(self.meta_log_file):
+             os.remove(self.meta_log_file)
+@@ -421,6 +425,8 @@ class EvaluationHandler:
+         return outputs
+ 
+     def _save_evaluation_result(self, model_name, llm_judge_name, model_path, eval_subtype):
++        # OpenRouter-style model ids contain '/', which breaks output paths
++        model_name = model_name.replace('/', '_')
+         eval_score_path = f"{REPO_PATH}/output/{model_name}/FunctionChat-{model_name}.eval_score.json"
+         if not os.path.isdir(f"{REPO_PATH}/output/{model_name}"):
+             os.makedirs(f"{REPO_PATH}/output/{model_name}")
+diff --git a/src/evaluation_registor.py b/src/evaluation_registor.py
+index bf774e4..a2731b9 100644
+--- a/src/evaluation_registor.py
++++ b/src/evaluation_registor.py
+@@ -348,5 +348,5 @@ class SingleCallEvaluationRegistor(AbstractEvaluationRegistor):
+                         score_dict[f'{tools_type} pass rate'] = len(serial_num_list)/tools_type_total_count
+         score_dict['total_cnt'] = tot_cnt
+         score_dict['total_pass_cnt'] = tot_pass_cnt
+-        score_dict['total_pass_rate'] = tot_pass_cnt/tot_cnt
++        score_dict['total_pass_rate'] = (tot_pass_cnt/tot_cnt) if tot_cnt else 0.0  # trida-stack: guard empty
+         return score_dict
+\ No newline at end of file
+diff --git a/src/response_handler.py b/src/response_handler.py
+index d179fa9..74e6fd5 100644
+--- a/src/response_handler.py
++++ b/src/response_handler.py
+@@ -50,7 +50,7 @@ class ResponseHandler:
+                 return outputs
+         return []
+ 
+-    def fetch_and_save(self, api_request_list, predict_file_path, reset, sample, debug, max_threads=2):
++    def fetch_and_save(self, api_request_list, predict_file_path, reset, sample, debug, max_threads=8):
+         """
+         Fetches responses from the API using multithreading and saves them. If responses are partially cached, it continues from where it left off.
+ 
+@@ -98,7 +98,7 @@ class ResponseHandler:
+                     # 3번 재시도
+                     for _ in range(3):
+                         try:
+-                            response_output = future.result(timeout=30)
++                            response_output = future.result(timeout=300)
+                             break
+                         except Exception as e:
+                             print(f"Error processing request at index {idx}: {e}")

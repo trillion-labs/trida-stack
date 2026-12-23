@@ -18,7 +18,7 @@ this repository**. They are **PolyForm Noncommercial 1.0.0** upstream code that 
 [`COMPLIANCE.md`](COMPLIANCE.md) §1b and [`NOTICE`](NOTICE)):
 
 - `train/block_gated_delta_rule/fetch_kernels.sh` + `trillion_mods.patch`
-- `inference/zoro-1/sglang/two_stream_diffusion.patch`
+- `inference/zoro-1/sglang/two_stream_diffusion.patch` + `self_spec_eval_fixes.patch` (`build_backend.sh`)
 - `inference/zoro-1/vllm/vllm_native_diffusion/KERNELS.md`
 
 **The two-stream training and diffusion-serving paths are noncommercial-only.**
@@ -29,15 +29,24 @@ benchmark wrappers) is Apache-2.0 and contributions there are unrestricted.
 
 ---
 
-## First: enable the push guard
+## Claiming a good first issue
 
-This clone talks to the **internal** repository. The public mirror is published
-deliberately, never by pushing from here — and a stale `origin` left over from the
-repository rename would publish internal work. Turn the guard on once per clone:
+Comment `/take` on an open [good first issue](https://github.com/trillion-labs/trida-stack/contribute)
+and it is assigned to you. It is one person per issue and one good first issue per person,
+so that everyone gets a turn. An issue that your merged pull request closed counts too, even if you
+did not `/take` it. If you can no longer work on it, say so on the issue.
+
+## Maintainers only: the push guard
+
+**Working from a fork or a clone of the public repository? Skip this section.** The guard
+would block pushes to your fork.
+
+In a clone of the **internal** repository, a stale `origin` left over from the repository
+rename would publish internal work. Turn the guard on once per internal clone:
 
 ```bash
-git config core.hooksPath .githooks
 git remote -v   # should say trida-stack-internal
+git config core.hooksPath .githooks
 ```
 
 `.githooks/pre-push` then refuses any push to a remote that is not
@@ -46,28 +55,42 @@ git remote -v   # should say trida-stack-internal
 
 ## Development environment
 
-Requires **Python 3.10+**.
+Requires **Python 3.11+** (filelock 4.3, which the advisory floors need, has no 3.10 release).
+
+**Quick setup, no GPU.** Enough for the good first issues, docs, tests and tools. Fork the repository
+on GitHub first, then:
 
 ```bash
-# 1. Clone
-git clone https://github.com/trillion-labs/trida-stack.git
+# 1. Clone your fork
+git clone https://github.com/<your-username>/trida-stack.git
 cd trida-stack
+git remote add upstream https://github.com/trillion-labs/trida-stack.git
 
 # 2. Virtual environment
-python3.10 -m venv .venv
+#    No python3.11? Use python3.12, python3.13 or python3.14 instead.
+#    Not 3.15 or later: the pinned torch has no build for it.
+python3.11 -m venv .venv
 source .venv/bin/activate
 
-# 3. Install the package (editable) + dev tooling
-pip install -e ".[dev]"    # dev extra = pytest, ruff, pre-commit
+# 3. The same CPU packages CI installs, plus the lint tools
+pip install "$(grep -oE '^torch==[0-9.]+' requirements.txt)" --index-url https://download.pytorch.org/whl/cpu
+pip install transformers pillow fastapi httpx pyyaml pytest ruff==0.9.10 pre-commit
+pip install -e . --no-deps
 
-# 4. (optional) inference/eval client deps
-pip install -r inference/zoro-1/requirements.txt
+# 4. Check it works
+pytest -q
 ```
 
-> **Note on `torch`:** `requirements.txt` pins the CUDA build to match the
-> reference cluster. On a CPU-only dev box (or CI), install a CPU wheel first
-> (`pip install torch --index-url https://download.pytorch.org/whl/cpu`) — the
-> CPU-safe tests only need `torch` on CPU.
+Around 90 tests skip on a laptop: they need a GPU, SGLang or, on macOS, a newer bash. That is expected;
+CI runs the bash ones on Linux.
+
+**Full setup, for a CUDA machine.** Training and serving need the pinned GPU packages. Use this instead
+of step 3:
+
+```bash
+pip install -e ".[dev]"    # requirements.txt + pytest, ruff, pre-commit
+pip install -r inference/zoro-1/requirements.txt   # optional: inference/eval client deps
+```
 
 ### Fetching the two-stream kernels (only if you touch those paths)
 
@@ -132,6 +155,20 @@ CI's) is registered and never run.
 - `inference/zoro-1/vllm/vllm_native_diffusion/test_two_stream_cpu.py` — pins the
   two-stream GDN snapshot/restore decode algorithm in pure PyTorch on tiny
   tensors; needs `torch` (CPU is fine), no GPU or vLLM.
+- `inference/zoro-1/vllm/test_serve_diffusion_launcher.py` — `serve_diffusion.sh`'s command
+  line and its bind-address and API-key rules, run under `bash` against a stub `vllm`.
+- `inference/gravityocr/test_gravityocr_patch.py`, `test_gravityocr_launcher.py` and
+  `test_gravityocr_request.py` — the committed SGLang patch and its pinned base, `sglang/setup.sh`
+  and the server lock (read; `setup.sh`'s patch-and-verify steps run against a small synthetic
+  repository), `serve.sh`'s command line and guards (run under `bash` against a stub server
+  binary and a local checkpoint directory), and the OCR request client.
+  `test_gravityocr_selfspec_cpu.py`, `test_gravityocr_vit_graph.py`, `test_gravityocr_gating.py`
+  and `test_gravityocr_dist_init.py` cover the patch's host-side logic (self-spec commit,
+  sampling, penalty and grammar rules; ViT graph settings; what the patch leaves untouched; the
+  loopback-only rendezvous store). They need
+  only what CI installs: no GPU, no SGLang, no network. Their parts that need the patched
+  SGLang, and `test_gravityocr_auth.py`, skip in CI; `inference/gravityocr/README.md` says how
+  to run them in the server environment.
 - `tools/test_chat.py` — the chat CLI's offline paths.
 - `train/test_stream_pack.py` — buffered first-fit packing for `--pack --multiturn`,
   on synthetic docs; needs `torch` and `transformers` (its import chain reaches
@@ -150,13 +187,15 @@ level is installed by the `Install CPU deps` step in `.github/workflows/ci.yml` 
 2. Make focused commits; keep unrelated changes out of the PR.
 3. Run `ruff check .`, `pre-commit run` (on your staged files), and the CPU-safe
    tests locally.
-4. Update docs (`README.md`, `inference/zoro-1/README.md`, `train/README.md`) when you
+4. Update docs (`README.md`, `inference/zoro-1/README.md`,
+   `inference/gravityocr/README.md`, `train/README.md`) when you
    change behavior, flags, or the model contract. `README.md` is the source of truth;
    mirror changes in `README.ko.md` when you can, or note in the PR that it needs a follow-up.
 5. If you touch dependencies or third-party code, update
    [`COMPLIANCE.md`](COMPLIANCE.md) and [`NOTICE`](NOTICE) accordingly — and never
    introduce a copyleft or bundle a noncommercial dependency.
 6. Push and open a PR against `trillion-labs/trida-stack`; fill in the PR template.
+7. On your first PR the checks wait until a maintainer approves the run. You don't need to do anything.
 
 Found a security issue? **Do not open a public issue** — see
 [`SECURITY.md`](SECURITY.md).

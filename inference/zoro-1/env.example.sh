@@ -6,8 +6,8 @@
 # CACHE_ROOT to a fast local/scratch disk with room for weights + JIT artifacts.
 
 # Checkpoint served when serve.py / serve_diffusion.sh get no explicit model.
-# The default, trillionlabs/Zoro-1, is gated on Hugging Face: request access on its
-# model page, then authenticate once with `hf auth login`, or export HF_TOKEN=hf_... here.
+# The default, trillionlabs/Zoro-1, is public on Hugging Face: no login needed. An HF_TOKEN
+# only raises download rate limits (or reads a private checkpoint of your own).
 export TRIDA_MODEL="${TRIDA_MODEL:-trillionlabs/Zoro-1}"
 # export HF_TOKEN=hf_...
 

@@ -169,8 +169,17 @@ def visible(messages) -> str:
 
 
 def parse_json(text):
-    m = re.search(r"\{.*\}", text, re.S)
-    return json.loads(m.group(0)) if m else None
+    decoder = json.JSONDecoder()
+    idx = 0
+    while (start := text.find("{", idx)) != -1:
+        try:
+            obj, _ = decoder.raw_decode(text, start)
+            if isinstance(obj, dict):
+                return obj
+        except json.JSONDecodeError:
+            pass
+        idx = start + 1
+    return None
 
 
 def episode(user: UserLLM, app: App, scenario, lang, max_turns, log):

@@ -11,7 +11,7 @@ and, given the server's log (`--server-log`, see `serve.py --log`), tokens per f
 Every request is written to `<out>/requests.jsonl`; the totals to `<out>/summary.json`.
 Sampling defaults: temp 1.0 / top_p 0.95 / top_k 20 / no presence penalty — Zoro-1's self-spec
 setting, identical to the SGLang self-spec config (zoro1_self_spec_b15_g8.yaml) so both backends
-decode the same way; `enable_thinking` is on. IFEval lives in eval_ifeval.py.
+decode the same way; `enable_thinking` is on.
 
 Adding a task = adding one entry to TASKS below (loader, prompt, extract, gold).
 """
@@ -69,9 +69,11 @@ def mmlu_prompt(qc):
 
 def mmlu_extract(c):
     after = re.sub(r"^.*?</think>\s*", "", c, count=1, flags=re.DOTALL) if "</think>" in c else c[-500:]
-    for pat in (r"[Aa]nswer is:?\s*\*{0,2}\(?([A-Ja-j])\)?\*{0,2}",
+    # a letter that starts a word is not a choice: "The answer is clearly (D)" is D, not the c of "clearly";
+    # nor is the article in "The answer is a hard one"
+    for pat in (r"[Aa]nswer is:?\s*(?:[a-z]+ly\s+)?\*{0,2}\(?([A-Ja-j])(?![A-Za-z]|(?<=a) +[a-z])\)?\*{0,2}",
                 r"\\boxed\{[^}]*?([A-Ja-j])[^A-Ja-j}]*\}",
-                r"[Aa]nswer:?\s*\(?([A-Ja-j])\)?"):
+                r"[Aa]nswer:?\s*(?:[a-z]+ly\s+)?\(?([A-Ja-j])(?![A-Za-z]|(?<=a) +[a-z])\)?"):
         m = re.search(pat, after)
         if m:
             return m.group(1).upper()

@@ -6,7 +6,7 @@
 Self-speculative generation and typed decisions from one set of weights, behind an OpenAI-compatible API, in a handful of readable files.
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](../../LICENSE)
-[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
 [![Backends](https://img.shields.io/badge/backends-SGLang%20%C2%B7%20vLLM%20%C2%B7%20MLX-8A2BE2.svg)](#backends)
 
 [Quickstart](#quickstart) · [Test it](#test-it) · [Usage](#usage) · [Decisions](#decisions) · [Backends](#backends) · [Contributing](#contributing)
@@ -21,7 +21,7 @@ In the spirit of nanoGPT, this directory serves **one model** and nothing else, 
 |---|---|
 | `causal` | native autoregressive decoding — the reference |
 | **`self-spec`** (default) | the diffusion stream drafts a block, the model's own AR stream verifies it in the same forward pass: generation block 8 (`b15_g8`), several tokens per forward, the AR model's output distribution |
-| `decide` | typed decisions (`/v1/decide`: yes/no, choice, score with probabilities), reason-then-decide, and OpenAI chat from one engine ([Decisions](#decisions)) |
+| `decide` | typed decisions (`/v1/systemone`: yes/no, choice, score with probabilities), reason-then-decide, and OpenAI chat from one engine ([Decisions](#decisions)) |
 
 Zoro-1 does not support pure iterative diffusion decoding, so there is no `diffusion` mode. Other models get their own nano-inference next to this one (`inference/<model>/`).
 
@@ -32,7 +32,7 @@ Zoro-1 does not support pure iterative diffusion decoding, so there is no `diffu
 source env.example.sh              # sets SGLANG_PYTHON + cache dirs
 pip install -r requirements.txt
 
-# 2. serve Zoro-1 (gated on Hugging Face: request access, then `hf auth login`)
+# 2. serve Zoro-1 (public on Hugging Face: no login needed)
 python serve.py --port 30000                 # default mode: self-spec
 
 # 3. call it (OpenAI-compatible)
@@ -43,13 +43,9 @@ That's it — an OpenAI-compatible endpoint at `http://localhost:30000/v1/chat/c
 
 ### Model access
 
-The model is resolved as **positional arg → `$TRIDA_MODEL` → `trillionlabs/Zoro-1`** (for `decide`, `$TRIDA_DECIDE_MODEL` first), and the same rule applies to the vLLM script (`CKPT` → `$TRIDA_MODEL` → default) and the notebook. Zoro-1 is **gated** on Hugging Face: request access on its model page, then authenticate —
+The model is resolved as **positional arg → `$TRIDA_MODEL` → `trillionlabs/Zoro-1`** (for `decide`, `$TRIDA_DECIDE_MODEL` first), and the same rule applies to the vLLM script (`CKPT` → `$TRIDA_MODEL` → default) and the notebook. Zoro-1 is public on Hugging Face, so no login is needed (an `HF_TOKEN` only raises download rate limits).
 
-```bash
-hf auth login            # or: export HF_TOKEN=hf_...
-```
-
-`serve.py` downloads the checkpoint itself before it starts the backend, in every mode, so a `401` / `Repository not found` at that step means the token is missing or the account has no access yet. The exceptions are `--no-shape`, which passes the id through and leaves the download (and any `401`) to the backend, and `--dry-run`, which downloads nothing. A local checkpoint directory needs no token. The SGLang shim for `causal` / `self-spec` goes to `$TRIDA_SHAPED_DIR` (default `~/.cache/trida/sglang`); `--no-shape` serves the path as given.
+`serve.py` downloads the checkpoint itself before it starts the backend, in every mode, so a `401` / `Repository not found` at that step means a wrong model id, or a private checkpoint your token can't read. The exceptions are `--no-shape`, which passes the id through and leaves the download (and any `401`) to the backend, and `--dry-run`, which downloads nothing. A local checkpoint directory needs no token. The SGLang shim for `causal` / `self-spec` goes to `$TRIDA_SHAPED_DIR` (default `~/.cache/trida/sglang`); `--no-shape` serves the path as given.
 
 ## Test it
 
@@ -67,7 +63,7 @@ Three levels, from no hardware to the full stack:
    uv run trida-mlx-server  --model ~/models/Zoro-1-mlx-q8 --gen-block 8 --port 8080
    ```
    Decisions on MLX are not supported yet.
-3. **GPU, everything** — serve each mode and compare with the model card (GSM8K 89.9, MMLU-Pro 62.7 self-spec):
+3. **GPU, everything** — serve each mode and compare with the model card (GSM8K 89.4, MMLU-Pro 63.1 self-spec):
    ```bash
    # wait until the server on port $1 (process $2) answers; give up if it exits or after 30 minutes
    wait_up() {
@@ -84,7 +80,7 @@ Three levels, from no hardware to the full stack:
      wait_up 30000 $pid && python eval.py gsm8k --num-problems 200
      kill $pid; wait $pid
    done
-   python serve.py --mode decide --port 30001        # then the /v1/decide example under Decisions
+   python serve.py --mode decide --port 30001        # then the /v1/systemone example under Decisions
    ```
 
 ## Usage
@@ -112,7 +108,6 @@ python chat.py                         # interactive REPL
 python serve.py --port 30000 --log server.log &          # any mode; self-spec also logs tok/fwd + acceptance
 python eval.py gsm8k --server-log server.log              # full test set
 python eval.py mmlu_pro --num-problems 1000               # random subsample (seed 42)
-python eval_ifeval.py --port 30000                        # IFEval strict/loose
 ```
 
 ```text
@@ -125,9 +120,13 @@ gsm8k: 36/40 = 90.00%   errors=0   wall=110s
 
 From the *same* requests you get **accuracy**, **tok/s** (aggregate at the client concurrency `--max-workers`, and per request), **latency** p50/p90/mean, mean output length, and — with `--server-log` — **tokens per forward** (vLLM: from its `DiffusionDecoding` counters; SGLang self-spec: from the algorithm's stats line; SGLang causal logs no counter → `n/a`; causal is 1 by definition). Every request is written to `requests.jsonl` (prediction, gold, tokens, latency) so you can re-slice without re-running. For a per-stream latency profile use `--max-workers 1`; for aggregate throughput raise it. Keep `--max-tokens` a *budget*, not a knob: if the truncation percentage is not ~0, the number measures the budget, not the model. On the vLLM script use `LOG=server.log bash vllm/serve_diffusion.sh`.
 
-Defaults: temp 1.0 / top_p 0.95 / top_k 20, no presence penalty, thinking on, `--max-tokens 8192` — Zoro-1's self-spec sampling setting (the model card's), identical to the SGLang self-spec config. The sampling matches on either backend, but the default draft block does not yet: `serve.py` runs `b15_g8`, `vllm/serve_diffusion.sh` defaults to `SELFSPEC_N=4`, so compare tok/forward and speed across backends only at a matching block setting. Both backends honor these fields in self-spec (vLLM via its stock rejection sampler, `TRIDA_SS_SAMPLE=0` for exact greedy). `gsm8k`/`mmlu_pro` are self-contained (extraction-based); **ifeval** uses the Google Research IFEval scorer vendored in `ifeval_lib/` (Apache-2.0). `chat.py`/`eval.py` pick the served model id up from `/v1/models`, so they work unchanged against either backend.
+Defaults: temp 1.0 / top_p 0.95 / top_k 20, no presence penalty, thinking on, `--max-tokens 8192` — Zoro-1's self-spec sampling setting (the model card's), identical to the SGLang self-spec config. The sampling matches on either backend, but the default draft block does not yet: `serve.py` runs `b15_g8`, `vllm/serve_diffusion.sh` defaults to `SELFSPEC_N=4`, so compare tok/forward and speed across backends only at a matching block setting. Both backends honor these fields in self-spec (vLLM via its stock rejection sampler, `TRIDA_SS_SAMPLE=0` for exact greedy). `gsm8k`/`mmlu_pro` are self-contained (extraction-based). For IFEval and the other suites, use `benchmark/` (lm-evaluation-harness). `chat.py`/`eval.py` pick the served model id up from `/v1/models`, so they work unchanged against either backend.
 
 ## Decisions
+
+For stock vLLM 0.32.0, use the [vLLM decision server](vllm/README.md#typed-decisions-stock-vllm-0320).
+It shares this API contract and uses one generation engine for decisions, reasoning, and chat.
+The instructions below use SGLang.
 
 `serve_decide.py` serves a **decision checkpoint**: one that carries a pointer head (`jev_head.pt`, see [`MODEL_CONTRACT.md`](MODEL_CONTRACT.md#decision-checkpoints-serve_decidepy)). It answers typed questions about a state with calibrated probabilities. It can also reason first and then decide, and it chats with tool calls. All three run from one in-process engine and one copy of the weights, on **stock SGLang ≥ 0.5.22** with causal decoding. No fork or patch is needed.
 
@@ -139,27 +138,62 @@ python serve.py --mode decide --port 30001
 ```
 
 ```bash
-curl -s localhost:30001/v1/decide -H 'content-type: application/json' -d '{
-  "request": {
-    "state": {"ticket": "Order #W1 arrived broken. I want my money back.", "order": {"status": "delivered", "total": 42.0}},
-    "questions": {
-      "intent":  {"type": "choice", "instructions": "What does the customer want?",
-                  "criteria": {"refund": "money back", "exchange": "a replacement", "info": "just information"}},
-      "urgent":  {"type": "noul", "instructions": "Should this jump the queue?"},
-      "anger":   {"type": "score", "instructions": "How upset is the customer?", "criteria": ["calm", "annoyed", "angry"]}}},
-  "reasoning": false}'
-# -> {"answers": {"intent": {"type": "choice", "choice": "refund", "confidence": 0.9794,
-#                             "probabilities": {"refund": 0.9863, "exchange": 0.011, "info": 0.0027}},
+curl -s localhost:30001/v1/systemone -H 'content-type: application/json' -d '{
+  "model": "zoro-1",
+  "state": {"ticket": "Order #W1 arrived broken. I want my money back.", "order": {"status": "delivered", "total": 42.0}},
+  "questions": {
+    "intent":  {"type": "choice", "instructions": "What does the customer want?",
+                "criteria": {"refund": "money back", "exchange": "a replacement", "info": "just information"}},
+    "urgent":  {"type": "noul", "instructions": "Should this jump the queue?"},
+    "anger":   {"type": "score", "instructions": "How upset is the customer?", "criteria": ["calm", "annoyed", "angry"]}}}'
+# -> {"model": "zoro-1",
+#     "answers": {"intent": {"type": "choice", "choice": "refund", "confidence": 0.9794,
+#                            "probabilities": {"refund": 0.9863, "exchange": 0.011, "info": 0.0027}},
 #                 "urgent": {"type": "noul", "noul": 0.9256},
-#                 "anger":  {"type": "score", "score": 1.6872, "legend": ["calm", "annoyed", "angry"], ...}}, ...}
+#                 "anger":  {"type": "score", "score": 1.6872, "legend": {"0": "calm", "1": "annoyed", "2": "angry"}, ...}},
+#     "usage": {"input_tokens": ..., "output_tokens": 0}, "timing_ms": ...}
 ```
 
+- **The API:** `POST /v1/systemone` takes and returns TypeSafe's System One API (0.2.0) shapes, so System One clients, such as the TypeSafe SDK and WorkflowEvals' `typesafe` provider, work
+  against this server.
+  - `model` is required, as in System One; any name is accepted and the response names the served model.
+  - `usage.input_tokens` counts the decision-row tokens scored and `usage.output_tokens` the reasoning generated.
+  - Validation errors return 422 with System One's `{"detail": [{"loc", "msg", "type"}]}` body.
+  - Our extensions: `images` (one image: base64, a data URL, or `{"url": ...}`), `reasoning`,
+    `max_reasoning_tokens` and `temperature`; the response then also carries the reasoning and timing fields.
+    Both servers check them the same way, and a bad value is a 422: `reasoning` is `true` / `false` (MLX also
+    takes `"auto"`), `max_reasoning_tokens` an integer from 1 to the configured cap (at most 8192), `temperature` a finite number above 0.
+    `null` means unset.
+  - `POST /v1/decide`, the earlier `{"request": {...}, "reasoning", "temperature"}` envelope, still answers, with a
+    `Deprecation` header, and goes away in the next release. Its score `legend` is a list and it has no `model`.
+  - Not System One's: `GET /v1/models` keeps the OpenAI shape that `chat.py` and `eval.py` read.
 - **Question types:**
   - `noul`: yes/no; the answer is P(yes).
   - `choice`: `{key: description}`.
   - `score`: a list of levels, lowest first; the answer is the expected level.
 - **`"reasoning": true`:** the model first writes its reasoning (returned as `reasoning`), then decides with that reasoning added to the state.
-- **Images:** add an `image` (path, base64 or data URL) to the request.
+  `max_reasoning_tokens` defaults to the configured cap (4,096 by default) and must be between 1 and the server's
+  `--reasoning-token-limit` (default 4,096; configurable up to 8,192). The prompt
+  plus this budget must fit the configured context; invalid budgets return HTTP 422 on `/v1/systemone` (400 on the deprecated alias).
+  Responses include `reasoning_stats.finish_reason`. Both CUDA and MLX use this contract:
+  - `answers_source: "reasoned"` means the decision used reasoning. If only the
+    conclusion fits the state budget, `reasoning_trimmed: true` reports that trimming;
+    the full generated text is still returned as `reasoning`.
+  - `cut: "length"` (generation budget), `"empty"` (empty completed text), or
+    `"state_limit"` (no room for reasoning) means `answers` holds **direct answers**.
+    Every unfinished pass, including aborts or missing completion metadata, uses
+    `cut: "length"`; `reasoning_stats.finish_reason` preserves the actual reason.
+    `answers_source` is `"direct"`. MLX also retains its `direct` result object.
+    `cut: "state_limit"` also sets `reasoning_trimmed: true`: none of the generated
+    reasoning fits, so the returned direct answers use no reasoning.
+    Clients must check these fields before treating the answers as reasoned.
+  WorkflowEvals rejects every `cut` and any `reasoning_trimmed` response in reasoning mode.
+  CUDA's decision encoding defaults to `--decision-max-state 7552` and
+  `--decision-max-row 8192`. Experimental longer inputs can opt into larger limits,
+  with `1 <= state <= row - 640` and `row <= --context-length`. The 640-token
+  gap reserves question space; longer questions may need a wider gap. Reasoning
+  fitting reserves the longest question's actual encoded length, including delimiters. Existing defaults and strict completion checks are unchanged.
+- **Images:** add `"images": [...]` with one base64 string or data URL. Requests never name server files.
 - **`POST /v1/chat/completions`:** OpenAI-compatible, streaming (`"stream": true`) or not.
   - It takes `tools`; tool calls come back as `tool_calls`.
   - The thinking comes back as `reasoning_content` (streamed as `reasoning_content` deltas before the content).
@@ -200,7 +234,7 @@ MAX_NUM_SEQS=8 bash vllm/serve_diffusion.sh               # batched self-spec (P
 MODE=causal bash vllm/serve_diffusion.sh                  # AR reference; CKPT=<hf-id-or-local-path> for another checkpoint
 ```
 
-Runs self-spec as an out-of-tree plugin (arch `Qwen3_5ForBlockDiffusion`): FULL cuda graphs for a single stream, PIECEWISE for batched serving, lossless in both. See [`vllm/README.md`](vllm/README.md) for env knobs and status.
+Runs self-spec as an out-of-tree plugin (arch `Qwen3_5ForBlockDiffusion`): FULL cuda graphs for a single stream, PIECEWISE for batched serving, lossless in both. It listens on `127.0.0.1`; `SERVE_HOST` with an `API_KEY` opens it to the network. See [`vllm/README.md`](vllm/README.md) for env knobs, network access and status.
 
 ## Install & environment
 
@@ -229,7 +263,6 @@ Open directions:
 - prefer server-parsed `content`/`reasoning_content` in `chat.py`/`eval.py` when `--reasoning-parser` is set
 - decisions on vLLM and MLX ([#60](https://github.com/trillion-labs/trida-stack/issues/60), [#61](https://github.com/trillion-labs/trida-stack/issues/61))
 - packaging: pin the SGLang backend dependency (currently the `SGLANG_PYTHON` seam)
-- slim / refactor (e.g. compact the vendored IFEval scorer)
 
 Read [`MODEL_CONTRACT.md`](MODEL_CONTRACT.md) for what the serving code expects from the checkpoint, and the repo's [`CONTRIBUTING.md`](../../CONTRIBUTING.md) for the PR process.
 

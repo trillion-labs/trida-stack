@@ -7,14 +7,189 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- `inference/zoro-1/eval_ifeval.py` and the bundled Google Research IFEval scorer (`inference/zoro-1/ifeval_lib/`),
+  with their dependencies (`absl-py`, `immutabledict`, `langdetect`, `nltk`). Run IFEval through
+  lm-evaluation-harness (see `benchmark/README.md`).
+- Development notes and one-off cluster jobs that nothing referenced: seven design notes in
+  `inference/zoro-1/vllm/docs/`, the two draft-align notes in `train/docs/`, `train/tools/draftalign/` and
+  `benchmark/serving/dflash/`. They stay in git history. The work logs, job scripts and results behind numbers the
+  docs still quote are kept.
+- `benchmark/bfcl_v4/run_eval_ext.sh`, a stale copy of `run_eval.sh`.
+
 ### Changed
 
+- **Breaking** for remote clients: `inference/zoro-1/vllm/serve_diffusion.sh` listens on `127.0.0.1` instead of every
+  interface. To serve other machines, set `SERVE_HOST=<address>` and `API_KEY` (clients send
+  `Authorization: Bearer <key>`), or use an SSH tunnel; a non-loopback `SERVE_HOST` without a key exits 2. The key
+  covers vLLM's `/v1` routes, not all of them (`inference/zoro-1/vllm/README.md`, Network access).
+- `CONTRIBUTING.md`: a quick setup without a GPU, from a fork, with the packages CI installs. The GravityOCR
+  `setup.sh` tests skip on bash older than 4 (macOS) instead of failing; Linux CI still runs them.
+- `CONTRIBUTING.md`: the push guard is for clones of the internal repository only. Contributors who followed the old
+  text could not push to their own fork.
+- **Breaking:** the training/eval stack and the vLLM plugin require Python 3.11 or later (was 3.10). filelock
+  4.2.1 and later, which the advisory floors need, have no 3.10 release, so `pip install -r requirements.txt`
+  already failed on 3.10. CI runs 3.11. `requirements-lock.txt` is regenerated for 3.11 from the existing pins: it
+  drops the 3.10 backports (`async-timeout`, `exceptiongroup`), adds `pillow`, which `requirements.txt` declared
+  but the lock missed, and pins setuptools 81.0.0, since torch 2.11.0 requires `setuptools<82` (the 84.1.0 pin
+  from #77 could not be installed alongside it). Environments with their own pins stay on 3.10: the
+  HybridDiffusion SGLang backend venv, the GravityOCR scoring venv and Ko-AgentBench's venv.
+- `tools/check_advisories.py` fails when a report it is given is missing or empty: on 3.10 the root and
+  `inference/zoro-1` pip-audit scans could not resolve and wrote none, which the gate read as clean. An
+  exception now covers its advisory only on the package it names (`component`, PEP 503-normalised), not
+  the same advisory id in another package; and an `expires` that is not a date (a quoted string never
+  expired) fails the gate.
+- Documented a known issue: with CUDA graphs, about 1 self-spec reply in 25–40 decodes into runs of token 0
+  (`!!!!`) or comes back empty. Turning graphs off (`CUDA_GRAPH=0`) avoids it, but τ² telecom then fell from 0.939
+  to 0.693 in an A/B run (BFCL unchanged), so the suite keeps them on. Which path is faulty is still open.
+- The agentic suite returns a reply that never closes its reasoning block as the content instead of an empty reply
+  (`inference/zoro-1/sglang/unclosed_reasoning.patch`, applied by `build_backend.sh`; on by default through
+  `SGLANG_UNCLOSED_REASONING_AS_CONTENT`, checked at preflight). τ² airline: 0.54 → 0.64, empty replies 58 → 3.
+- `CAPTURE_EMPTY=1` makes the suite record every empty reply (router, `ROUTER_CAPTURE_EMPTY`) and every raw reply
+  (server request logs); `benchmark/agentic/empty_replies.py` shows what the model wrote in each. `SERVER_EXTRA`
+  passes more flags to the SGLang servers.
+- `benchmark/agentic/run_suite.sh` sends the benchmarks a label unique to each run (`SERVED`, default
+  `trida-suite-<host>-<pid>`) and moves out only its own Ko-AgentBench, FunctionChat and τ² results, so concurrent
+  runs sharing the benchmark checkouts no longer delete or overwrite each other's. It also checks every selected
+  benchmark's setup and keys before serving.
+- `benchmark/agentic/summary.py`: the τ² score averages each task's trials first; with more than one trial it
+  summed every simulation over the task count and could exceed 1.
+- `inference/zoro-1/sglang/build_backend.sh` installs a uv-managed Python 3.10 when none is on PATH (upstream's
+  venv setup requires one), or takes `PYTHON_BIN`.
+- `benchmark/bfcl_v4/run_eval.sh` no longer launches a second set of server replicas after `launch_pool`
+  (it did so even when `REMOTE_OPENAI_BASE_URL` pointed at a running endpoint). `BFCL_PROJECT_ROOT` and
+  `BFCL_THREADS` can now be set from outside.
+- `benchmark/serving/router.py` polls each replica's `/health` and skips replicas that stop answering (a hung
+  scheduler never errors, so failover alone did not catch it). `ROUTER_FORCE_SAMPLING` (JSON) overrides the
+  sampling settings of every request.
+- `benchmark/serving/pool.sh`: the startup chat self-check allows 4,096 tokens (`SELFCHECK_MAX_TOKENS`); 512
+  could be spent entirely on reasoning and fail a healthy server.
+- Ko-AgentBench and FunctionChat-Bench setup now patch those checkouts (`trida_eval.patch` in each). `ko_agentbench/run_eval.sh` passes `--concurrency`, which upstream Ko-AgentBench
+  does not have, so earlier setups failed at the first run.
+- `trillionlabs/Zoro-1` is public on Hugging Face, so the docs no longer tell users to request access and
+  `hf auth login` before downloading it: COMPLIANCE.md section 4b (now `public`, which the model-card check
+  compares against the Hub), the root and Korean READMEs, `inference/zoro-1` (README, `serve.py`,
+  `env.example.sh`, notebook, vLLM README and `serve_diffusion.sh`) and `demo/zoro-1/README.md`.
+- `inference/gravityocr/serve_mac.py` no longer needs the Gravity app: it runs the MLX engine copied into
+  `inference/gravityocr/mac/ocr`, in a venv `mac/setup.sh` builds. **Breaking** for the command from #86:
+  `--gravity-app` is replaced by `--engine` (a directory holding the `ocr` package; pass
+  `/Applications/Gravity.app/Contents/Resources/project` to run an installed app's own copy), the server runs on
+  `mac/.venv/bin/python` instead of Gravity's bundled Python, and the notebook's `GRAVITY_APP` setting is
+  replaced by `MAC_PYTHON`. `serve_mac.py` also gains `--revision`, sends `HF_TOKEN` (or the `hf auth login`
+  token) to the Hub only, and starts from a cached checkpoint without the network.
+- `export_kev_checkpoint.py` is renamed `export_decision_checkpoint.py`, in both places it lives
+  (`scripts/` and `train/tools/`); the arguments and output (kev's checkpoint layout) are unchanged.
+- Released checkpoints name the decision head `decision_head.pt` (Zoro-1 on the Hub ships it under that name).
+  Every reader (`serve_decide.py` / `decide_engine.py`, both export scripts, training's head init, the MLX
+  loader, download filter and converter) prefers `decision_head.pt` and falls back to `jev_head.pt`, which
+  training still writes, so existing checkpoints load unchanged. Zoro-1 Chat's *Decision head → Download*
+  fetches `decision_head.pt`. The MLX converter still writes `jev_head.safetensors`, so folders it converts
+  keep loading in older MLX builds. Older `serve_decide.py`, MLX builds and Zoro-1 Chat apps do not look for
+  `decision_head.pt` and lose `/v1/systemone` on the renamed Zoro-1; update them.
+- MLX package (`inference/zoro-1/mlx`): requires Python 3.11 or later (was 3.10; `uv sync` already used
+  3.12). Pillow 13 and filelock 4.1.1+, which fix the advisories under Security, dropped 3.10.
+- CI: `supply-chain.yml` runs the release's advisory gate (syft + grype over the tracked tree, every
+  lockfile including `uv.lock`) on every PR, push and weekly, so a lock the pip-audit steps don't read
+  fails on the PR instead of at release. An advisory in any lock now fails PRs unless that advisory already
+  has an exception (exceptions match by advisory id or alias). `check_advisories.py` also counts matches a
+  `.grype.yaml` told grype to ignore: suppressions belong in `exceptions.md`. Cutting a release
+  (GOVERNANCE.md) now needs Supply chain green, from a run that day.
 - MLX server: `tool_choice: "none"` now keeps the tool schemas in the prompt and bans `<tool_call>`
   (before, the tools were dropped from the prompt), so clients sending it (evals, Hermes) get a different
   prompt than earlier baselines.
 
 ### Added
 
+- Commenting `/take` on a `good first issue` assigns it to you (`tools/claim_issue.py`): one person per issue, one
+  such issue per person. An issue closed by the person's merged pull request counts, with or without `/take`.
+- `tau2_split_score.py` also prints the task-weighted τ² score (tasks passed over all tasks) next to the official
+  plain mean of the domain scores.
+- `benchmark/agentic/`: `run_suite.sh` runs BFCL v4 non-live, Ko-AgentBench L1–L7, FunctionChat-Bench and
+  τ²-bench against one checkpoint at the setting our agentic numbers use, with each benchmark's own simulator and
+  judges through OpenRouter; `summary.py` and `tau2_split_score.py` score the output.
+- τ²-bench runner: any OpenAI-compatible user simulator (`USER_LLM_ARGS`, per domain with
+  `USER_LLM_ARGS_<domain>`), train/test splits (`TAU2_SPLIT`), task lists (`TAU2_TASK_IDS_DIR`), `AGENT_TEMP`,
+  and `TAU2_SAVE_PREFIX` so two runs sharing a checkout do not overwrite each other's simulations.
+- `inference/zoro-1/sglang/build_backend.sh` builds the SGLang diffusion backend in one step (clone at the pinned
+  commit, apply the patches, build the venv). New `self_spec_eval_fixes.patch`, applied after
+  `two_stream_diffusion.patch`: presence penalty in self-spec decoding (`presence_penalty` in the dllm config,
+  with `SGLANG_DLLM_PRESENCE_ROWS` set at serve time), and fixes for two ways servers died under long multi-turn
+  load (a KV-slot leak when a decode step held only new prompts, and an out-of-memory error when several new
+  prompts were prefilled in one step). New config `zoro1_self_spec_b15_g8_pp15.yaml` (presence penalty 1.5),
+  the agentic suite's default in self-spec.
+- τ²-bench runner: the default user simulator is now OpenRouter gpt-4.1, τ²-bench's own default (was gpt-4o-mini).
+  τ² scores depend strongly on the simulator, so they are not comparable with gpt-4o-mini runs.
+- `benchmark/agentic/run_bfcl.sh`, `run_koab.sh`, `run_functionchat.sh`, `run_tau2.sh`: one benchmark each, with
+  the suite's serving and settings.
+- τ²-bench: `register_tau2.sh` pins tau2-bench to `1901a30` (it cloned the latest commit before) and applies
+  `nl_judge.patch`, so `TAU2_NL_ASSERTIONS_LLM` can route the natural-language-assertion judge (retail; upstream
+  hard-codes OpenAI gpt-4.1). With an OpenRouter simulator, `run_eval.sh` sends it to OpenRouter gpt-4.1.
+- FunctionChat: the judge config's `base_url` is honoured, so the gpt-4.1 judge can run through OpenRouter, and
+  `FC_JUDGE_CFG` picks the config file per run. BFCL handler: `TRIDA_BFCL_SAMPLING` sampling override.
+- Experimental stock vLLM decision serving at `/v1/systemone`, with one model,
+  request-indexed hidden-state capture, shared reasoning/usage and disconnect cleanup.
+  `/v1/decide` remains a deprecated alias; existing parity and latency limits are documented.
+  The vLLM reader supports both head filenames, context validation follows the configured
+  row limit, and disconnected nonstreaming chats cancel and drain their native work.
+
+- `inference/gravityocr/mac/`: the Gravity app's MLX engine (0.3.4), copied unchanged into `mac/ocr` with
+  `VENDORED.sha256` (checked by a test), contributed by Trillion Labs under Apache-2.0, and a hashed
+  lock of the package versions the app bundles (Pillow raised to 13.0.0 for 42 advisories) that
+  `mac/setup.sh` installs from PyPI. CI scans the lock with pip-audit. `benchmark/gravityocr/run.sh` evaluates
+  on an Apple Silicon Mac with it (`BACKEND=mac`, the default there).
+- `benchmark/workflow_evals/`: [TypeSafe WorkflowEvals](https://github.com/typesafe-ai/WorkflowEvals),
+  pinned and patched at setup with a `trida` provider, runs the four business workflows against
+  `/v1/systemone`, directly or with reasoning, and rejects every cut or trimmed reasoning response.
+  Code and dataset revisions are pinned. The invoice dataset is Apache-2.0; the other three state no
+  licence and run only locally behind `--allow-unverified-datasets` (maintainer exception,
+  [intake 0011](docs/oss/intake/0011-workflowevals.md)); no dataset content is committed. CI runs the
+  adapter and setup tests offline with a read-only token.
+
+- `POST /v1/systemone` on the SGLang decision server (`serve_decide.py`) and the MLX server: typed
+  decisions in TypeSafe's System One API 0.2.0 shape (`{"state", "model", "questions"}` ->
+  `{"model", "answers", "usage"}`, score `legend` as `{"0": level, ...}`, 422 validation errors), so
+  System One clients such as the TypeSafe SDK work unchanged. `images`, `reasoning`,
+  `max_reasoning_tokens` and `temperature` are extensions (#92),
+  checked the same way on both servers (a bad value is a 422).
+- System One reasoning: `POST /v1/systemone` (and its deprecated `/v1/decide` alias) with `"reasoning": true` (CUDA `inference/zoro-1/serve_decide.py`
+  and the MLX server): `max_reasoning_tokens` (default: the configured cap, 4,096) must be between 1 and the server's
+  `--reasoning-token-limit` (default 4,096, at most 8,192) and fit the context with the prompt, or the
+  request gets HTTP 422 (400 on the deprecated alias). Responses add `reasoning_stats` and `answers_source`. Reasoning that does not
+  finish (`cut: "length"`, with the actual reason in `reasoning_stats.finish_reason`), that finishes empty (`"empty"`), or that
+  has no room in the state (`"state_limit"`) returns the **direct** answers with `answers_source: "direct"` instead of
+  deciding on partial reasoning; reasoning too long for the state keeps its end and reports
+  `reasoning_trimmed`. Clients that treated every reasoning response as reasoned must check these
+  fields. CUDA adds opt-in `--decision-max-state` / `--decision-max-row` limits (defaults unchanged).
+  The shared option validator uses the configured server cap, including requests with reasoning disabled.
+- `inference/gravityocr/`: serving for `trillionlabs/GravityOCR`, a GLM-OCR-based document OCR
+  model, with self-speculative decoding. It runs on upstream SGLang v0.5.10 (Apache-2.0) plus a
+  committed patch and the seven new files the patch needs, in a separate Python 3.12
+  environment that `sglang/setup.sh` builds from a resolved lock: it applies the patch, verifies
+  the checkout byte for byte, and builds SGLang offline with the locked build backend.
+  `validated-freeze.txt` and a fixed resolution date make the lock reproducible from the repo.
+  `serve.sh` launches it (`MODE=self-spec` by default, or `causal`), binds to 127.0.0.1 by
+  default, refuses a non-loopback `SERVE_HOST` without `API_KEY`, and runs one tokenizer worker
+  unless `TOKENIZER_WORKERS` asks for more. It locks SGLang's management endpoints with a
+  fresh random admin key on every start and hands the keys over through a FIFO, so they never
+  reach a file, a command line or an environment. `EXTRA_ARGS`
+  accepts only a fixed list of logging and capacity options. `ocr_request.py` sends one crop
+  through the OpenAI-compatible API (`--task text|table|formula`, key from `$API_KEY` only,
+  redirects refused). Self-spec applies the request's sampling settings, penalties,
+  `logit_bias`, `min_tokens` and grammars as causal decoding does, and returns log
+  probabilities; the README states what it reproduces. The patch also changes four upstream
+  SGLang behaviours for every server it builds: every tokenizer worker checks the keys, `/server_info` and the logged server arguments
+  no longer contain them, the tokenizer workers' shared-memory segment is private, and a
+  single-node server's torch.distributed rendezvous runs on 127.0.0.1 with a store that listens
+  on loopback only (upstream binds it on every interface). CPU tests cover the patch and its
+  pin, `setup.sh` and the lock, the launcher, the request client, the self-spec commit,
+  sampling and grammar logic, the auth changes, the ViT graph settings, the loopback
+  rendezvous, and that the patch leaves other SGLang models and speculative algorithms as
+  upstream has them.
+  The advisory job scans the lock; the findings its SGLang, torch, transformers and diskcache
+  pins cannot fix carry exceptions in `docs/supply-chain/exceptions.md`, and the weekly
+  fetch-recipe job checks that the patch still applies at its pinned commit. None of it uses
+  the PolyForm-NC kernels.
 - Zoro-1 Chat 0.6.0: **a personal knowledge graph** learned from chats (`inference/zoro-1/mlx/app/Knowledge`,
   a standalone Swift package with its own `kg-selftest`).
   - **Learning:** after each reply, Zoro-1 decides whether there is something lasting to remember and
@@ -107,10 +282,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stream answers typed questions (yes/no, pick one, score) over a state. kev's
   encoding, augmentation and loss are ported. It runs alone or interleaved with SFT,
   with `--decision_head_lr_scale`, `--decision_loss_weight` and `--decision_micro_per_step`.
-  `train/tools/export_kev_checkpoint.py` exports a checkpoint to kev's layout for
+  `train/tools/export_decision_checkpoint.py` exports a checkpoint to kev's layout for
   `kev.benchmark` / `kev.serve`.
 - `--fp32_master` (fp32 weights and AdamW state over bf16 compute; needed at small
   LRs) and `--adam_beta2`.
+
+### Deprecated
+
+- `POST /v1/decide` (the `{"request": {...}}` envelope) on both decision servers: it still answers, with a
+  `Deprecation` header and a `Link` to `/v1/systemone`, and will be removed in the next release.
 
 ### Changed
 
@@ -188,6 +368,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `inference/zoro-1/eval.py`: `mmlu_extract` no longer reads the first letter of a word, or the article "a", as the
+  choice ("The answer is clearly (D)" gave C, now D). MMLU-Pro accuracy from `eval.py` can differ slightly from
+  earlier runs, up or down; GSM8K scoring is unchanged.
 - Zoro-1 Chat:
   - **Prompt cache across messages:** the tool router's empty reply placeholder was sent as an empty
     assistant turn, so each new message re-read the whole chat (about 80 s at 42k tokens).
@@ -201,6 +384,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     into `|` until the loop guard, the step is retried once with the gate relaxed. Saving to the knowledge
     graph now routes to the memory tools.
 - `inference/zoro-1/mlx`: tool calls written without the `<tool_call>` wrapper (bare `<function=…>` blocks after a first wrapped call) are now parsed instead of dropped. A stray `</tool_call>` no longer shows up in the reply.
+- `benchmark/gravityocr/score.py`: a Markdown table row of `-` cells (no value) is kept as data instead of being
+  dropped as a separator. Predictions that are HTML tables, which GravityOCR writes, score as before.
 - Metrics snapshots are labelled with the ISO week in KST. The weekly run moved to Monday 07:17 KST
   (#54), which is still Sunday in UTC, so labelling by the UTC date named the first post-change run
   2026-W44 again and its PR (#71) would have overwritten the reviewed W44 snapshot. Every existing
@@ -214,6 +399,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tools/check_first_party.py` fails CI when a listed login stops resolving.
 
 ### Security
+
+- `filelock` 4.3.0 everywhere: 17 advisories published 2026-12-04 (GHSA-v72p-9mx4-gh3c and others) affect
+  every earlier version, and failed the weekly advisory scan on main. The root `requirements.txt` floor and
+  `requirements-lock.txt`, and the GravityOCR server lock (`inference/gravityocr/sglang`, regenerated with
+  `--exclude-newer-package filelock=…` so only filelock moves past its resolution date); #125 moved
+  `inference/zoro-1` and the vLLM decide lock.
+
+- MLX `uv.lock` (`inference/zoro-1/mlx`): Pillow 13.0.0 (was 12.3.0, 42 advisories), filelock 4.3.0 (was
+  4.0.6, 14, plus the 17 above) and certifi 2026.10.23 (v0.2.0 had 2026.7.22; GHSA-6q48-6c7w-9gw2 is fixed in 2026.10.18). These failed the v0.2.0 release
+  SBOM gate, so v0.2.0 shipped without its SBOM, checksums or attestation; v0.2.1 follows. All three are
+  floored in `pyproject.toml` (filelock and certifi as uv constraints, since they are transitive) and in
+  `requirements.txt`.
 
 - Decision requests never name files. `decide_request.parse` (both copies, SGLang and MLX) takes an image only
   in memory: a PIL image, base64 or a data URL. Reading a file moved to `decide_request.open_image(path)`,
@@ -295,7 +492,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `inference/test_jev_golden.py` checks the rows against golden fixtures from the
   training encoder (provenance in `inference/fixtures/jev_golden/PROVENANCE.md`).
   Derived from kev (Apache-2.0); attributed in `NOTICE` and `COMPLIANCE.md` §1.
-- `scripts/export_kev_checkpoint.py` — exports a checkpoint to kev's layout. The
+- `scripts/export_decision_checkpoint.py` — exports a checkpoint to kev's layout. The
   Trida2.1-4B model card points here for scoring and serving with kev's tools.
 
 - `inference/mlx/`: on-device (Apple Silicon, MLX) serving of Trida2.0-4B with lossless

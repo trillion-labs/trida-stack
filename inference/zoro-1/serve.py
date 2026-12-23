@@ -21,7 +21,7 @@ Usage:
 The model is the optional positional argument; when omitted it falls back to $TRIDA_MODEL (for decide, first
 $TRIDA_DECIDE_MODEL), then to `trillionlabs/Zoro-1`. serve.py downloads a Hugging Face id itself before it starts
 the backend (except with --no-shape, which passes the id through for the backend to download, and --dry-run). Zoro-1
-is gated: request access on its model page, then `hf auth login` or set HF_TOKEN.
+is public on Hugging Face, so no login is needed.
 
 SGLang loads Zoro-1 through the two-stream architecture, so for causal / self-spec the checkpoint is shaped once
 (sglang/tools/shape_for_sglang.py): an HF id is downloaded, then a shim with a rewritten config.json and symlinked
@@ -222,14 +222,14 @@ def main():
                     help="extra flags forwarded verbatim to sglang.launch_server (serve_decide.py for decide)")
     args = ap.parse_args()
     if args.model is None and args.mode == DECIDE_MODE:
-        args.model = os.environ.get("TRIDA_DECIDE_MODEL")   # Zoro-1 carries jev_head.pt, so the default works too
+        args.model = os.environ.get("TRIDA_DECIDE_MODEL")   # Zoro-1 carries decision_head.pt, so the default works too
     if args.model is None:
         args.model = os.environ.get("TRIDA_MODEL", DEFAULT_MODEL)
 
     if args.mode in MODES and args.shape and not args.dry_run:
         args.model = for_sglang(args.model)
     elif args.mode == DECIDE_MODE and not args.dry_run:
-        args.model = str(local_checkpoint(args.model))   # serve_decide.py reads <ckpt>/jev_head.pt from disk
+        args.model = str(local_checkpoint(args.model))   # serve_decide.py reads the decision head from disk
     cmd = build_command(args)
     print("[serve]", " ".join(shlex.quote(c) for c in cmd), flush=True)
     if args.dry_run:
