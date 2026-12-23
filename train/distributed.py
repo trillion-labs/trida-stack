@@ -6,11 +6,20 @@ import torch.distributed as dist
 from torch.distributed.fsdp import FSDPModule, MixedPrecisionPolicy, fully_shard
 
 
-def rank():        return int(os.environ.get("RANK", 0))
-def local_rank():  return int(os.environ.get("LOCAL_RANK", 0))
-def world_size():  return int(os.environ.get("WORLD_SIZE", 1))
-def is_master():   return rank() == 0
+def rank():
+    """Return this process's global rank from the RANK env var (0 if unset)."""
+    return int(os.environ.get("RANK", 0))
+def local_rank():
+    """Return this process's rank on its node from LOCAL_RANK (0 if unset)."""
+    return int(os.environ.get("LOCAL_RANK", 0))
+def world_size():
+    """Return the total number of processes from WORLD_SIZE (1 if unset)."""
+    return int(os.environ.get("WORLD_SIZE", 1))
+def is_master():
+    """Return True if this is global rank 0 (the rank that logs)."""
+    return rank() == 0
 def log(msg):
+    """Print msg with flush, but only on the master rank."""
     if is_master():
         print(msg, flush=True)
 
