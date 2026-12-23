@@ -71,7 +71,7 @@ kernels at all: it builds on upstream SGLang (§1, §2), which is Apache-2.0.
 | Component | Role | Upstream | License |
 |---|---|---|---|
 | PyTorch | tensor / runtime (2.9.1 in the separate `inference/gravityocr/` server environment, pinned by SGLang v0.5.10) | [pytorch/pytorch](https://github.com/pytorch/pytorch) | **BSD-3-Clause** |
-| HF Transformers | model loading (≥ 4.57; 5.3.0 only in the separate `inference/gravityocr/` server environment, pinned by SGLang v0.5.10) | [huggingface/transformers](https://github.com/huggingface/transformers) | **Apache-2.0** |
+| HF Transformers | model loading (5.10.1 in the root environment; 4.57.1 in the benchmark serving venvs, which the released Trida-7B-Preview code needs; 5.3.0 in the separate `inference/gravityocr/` server environment, pinned by SGLang v0.5.10) | [huggingface/transformers](https://github.com/huggingface/transformers) | **Apache-2.0** |
 | HF Datasets | eval-data loading | [huggingface/datasets](https://github.com/huggingface/datasets) | **Apache-2.0** |
 | HF Accelerate | training | [huggingface/accelerate](https://github.com/huggingface/accelerate) | **Apache-2.0** |
 | Pillow | image loading for image+text training | [python-pillow/Pillow](https://github.com/python-pillow/Pillow) | **MIT-CMU (HPND)** |
@@ -154,8 +154,8 @@ derivation (`base_model: zai-org/GLM-OCR`) and carries its own `LICENSE`; MIT's 
 condition, keeping the copyright and licence notice with copies of the weights, is met
 there, because this repository does not redistribute them. The checkpoint ships
 `model.safetensors` and no remote code: `GlmOcrForConditionalGeneration` is built into
-transformers 5.x, which is why it is served from its own environment rather than under
-the root `transformers<5` pin.
+transformers 5.x. It is served from its own environment because SGLang v0.5.10 pins
+transformers 5.3.0, while the root environment pins 5.10.1.
 
 **The decode kernels are licensed separately from the weights.** Apache-2.0 on the
 weights does not make the whole serving stack permissive:
