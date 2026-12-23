@@ -275,7 +275,7 @@ tqdm==4.70.1
     #   datasets
     #   huggingface-hub
     #   transformers
-transformers==5.10.1
+transformers==5.25.0
     # via -r requirements.txt
 triton==3.6.0
     # via torch
