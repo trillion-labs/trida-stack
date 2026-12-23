@@ -83,7 +83,11 @@ def md_table_to_html(s):
         rows += table
     if not rows:
         return s
-    cells = [[c.strip() for c in r.strip().strip("|").split("|")] for r in rows]
+    # Remove only the outer delimiters. Adjacent pipes can mark empty cells.
+    cells = [
+        [c.strip() for c in r.strip().removeprefix("|").removesuffix("|").split("|")]
+        for r in rows
+    ]
     return "<table>" + "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in cells) + "</table>"
 
 
