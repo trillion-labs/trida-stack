@@ -67,6 +67,8 @@ cd trida-stack
 git remote add upstream https://github.com/trillion-labs/trida-stack.git
 
 # 2. Virtual environment
+#    No python3.11? Use python3.12, python3.13 or python3.14 instead.
+#    Not 3.15 or later: the pinned torch has no build for it.
 python3.11 -m venv .venv
 source .venv/bin/activate
 
