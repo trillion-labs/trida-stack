@@ -33,7 +33,8 @@ benchmark wrappers) is Apache-2.0 and contributions there are unrestricted.
 
 Comment `/take` on an open [good first issue](https://github.com/trillion-labs/trida-stack/contribute)
 and it is assigned to you. It is one person per issue and one good first issue per person,
-so that everyone gets a turn. If you can no longer work on it, say so on the issue.
+so that everyone gets a turn. An issue that your merged pull request closed counts too, even if you
+did not `/take` it. If you can no longer work on it, say so on the issue.
 
 ## Maintainers only: the push guard
 
