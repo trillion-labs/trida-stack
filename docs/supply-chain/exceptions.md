@@ -443,9 +443,7 @@ finding into a decision that comes back around.
     as Qwen/*), as for PYSEC-2026-2289. The early write lands in the local modules cache,
     and executing it still needs trust_remote_code. The repository passes it when a user
     asks for it (train --trust_remote_code), and hard-codes it only in internal tools that
-    load our own Trida checkpoints: benchmark/serving/serve_trida_openai.py:210-212, the
-    draft-alignment tools train/tools/draftalign/longhorizon.py:35-39 and slot_diag.py:44-48
-    (both through HFBlockDiffusionHybrid) and gen_selfdistill.py:21 (a tokenizer), and the
+    load our own Trida checkpoints: benchmark/serving/serve_trida_openai.py:210-212 and the
     zoro-1 serving launchers (inference/zoro-1/serve.py:173 and the vllm/ scripts), which
     pass --trust-remote-code to SGLang or vLLM. Nothing here calls
     generate(custom_generate=...).
@@ -453,8 +451,7 @@ finding into a decision that comes back around.
     grep for 'custom_generate' returns 0 matches in this repository outside the docs/
     records (this file and docs/oss/intake/0008-transformers.md), and 0 matches over
     python/sglang with the patch applied. Generative from_pretrained() call sites:
-    train/hf_block_diffusion.py:122 (HFBlockDiffusionHybrid inherits it, so it also covers
-    train/tools/draftalign/longhorizon.py and slot_diag.py),
+    train/hf_block_diffusion.py:122 (HFBlockDiffusionHybrid inherits it),
     benchmark/serving/serve_qwen3_ar_openai.py:58, serve_qwen3_bd_openai.py:89 and
     serve_trida_openai.py:211. inference/zoro-1/ calls from_pretrained() only for
     tokenizers and image processors, which do not reach load_custom_generate().

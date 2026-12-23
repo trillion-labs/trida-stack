@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- `inference/zoro-1/eval_ifeval.py` and the bundled Google Research IFEval scorer (`inference/zoro-1/ifeval_lib/`),
+  with their dependencies (`absl-py`, `immutabledict`, `langdetect`, `nltk`). Run IFEval through
+  lm-evaluation-harness (see `benchmark/README.md`).
+- Development notes and one-off cluster jobs that nothing referenced: seven design notes in
+  `inference/zoro-1/vllm/docs/`, the two draft-align notes in `train/docs/`, `train/tools/draftalign/` and
+  `benchmark/serving/dflash/`. They stay in git history. The work logs, job scripts and results behind numbers the
+  docs still quote are kept.
+- `benchmark/bfcl_v4/run_eval_ext.sh`, a stale copy of `run_eval.sh`.
+
 ### Changed
 
 - **Breaking** for remote clients: `inference/zoro-1/vllm/serve_diffusion.sh` listens on `127.0.0.1` instead of every
