@@ -34,83 +34,28 @@ finding into a decision that comes back around.
      ignored by the gate. -->
 
 ```yaml
-- id: PYSEC-2026-2289
-  aliases: [GHSA-29pf-2h5f-8g72, CVE-2026-4372]
-  component: transformers
-  status: affected
-  reason: >-
-    Malicious config.json can set _attn_implementation_internal to an attacker-controlled
-    Hub repo; from_pretrained() then downloads and executes it, bypassing trust_remote_code.
-    Fixed upstream in 5.3.0. We cannot take the fix: requirements.txt pins
-    transformers>=4.57,<5 because the Trida checkpoints' remote code does not run on 5.x.
-  mitigation: >-
-    Load checkpoints and tokenizers only from trusted repositories (trillionlabs/*, and
-    vetted upstreams). Prefer safetensors over pickle formats.
-  evidence: 18 from_pretrained/save_pretrained call sites; the pin is in requirements.txt
-  follow_up: >-
-    Make the checkpoints 5.x-compatible so the pin can be lifted. A product task, not a
-    dependency bump.
-  approver: Trillion Labs research team
-  re_reviewed: >-
-    2026-12-23: still fixed only in 5.x, which the <5 pin blocks.
-    from_pretrained/save_pretrained now have 36 call sites.
-  expires: 2027-03-31
-
 - id: PYSEC-2026-3929
   aliases: [GHSA-xrqw-3rrv-vx5w, CVE-2026-9856]
   component: transformers
   status: affected
   reason: >-
     Path traversal via chat_template keys during save_pretrained(). Fixed upstream in
-    5.10.0; blocked by the same <5 pin as PYSEC-2026-2289. The inference/gravityocr/
-    server environment is also below the fix: it runs transformers==5.3.0 because SGLang
-    v0.5.10 pins it exactly (python/pyproject.toml:74).
+    5.10.0, which root now pins (5.10.1). The inference/gravityocr/ server environment is
+    below the fix: it runs transformers==5.3.0 because SGLang v0.5.10 pins it exactly
+    (python/pyproject.toml:74).
   mitigation: Download and save tokenizers only from trusted repositories.
   evidence: >-
-    Root and zoro-1: same call sites as PYSEC-2026-2289. inference/gravityocr/ server:
     SGLang calls save_pretrained() on a tokenizer only on its ModelOpt export path
     (ModelOptModelLoader, model_loader/loader.py:2762), and nvidia-modelopt is not in
     inference/gravityocr/sglang/requirements-lock.txt. The only other save_pretrained in
     python/sglang is the DotsOCR config class (srt/configs/dots_ocr.py:26), a model
     GravityOCR does not use. serve.sh and ocr_request.py save nothing.
-  follow_up: shares the 5.x-compatibility task above
+  follow_up: Lifts with an SGLang rebase.
   approver: Trillion Labs research team
   re_reviewed: >-
-    2026-12-23: fixed release and both pins unchanged; the GravityOCR recipe is unchanged
+    2026-12-23: fixed release and SGLang's pin unchanged; the GravityOCR recipe is unchanged
     since 2026-11-16.
   expires: 2027-03-31
-
-- id: PYSEC-2026-2288
-  aliases: [GHSA-69w3-r845-3855, CVE-2026-1839]
-  component: transformers
-  status: not_affected
-  reason: >-
-    HF Trainer._load_rng_state() calls torch.load() without weights_only. We do not use
-    HF Trainer (training is native FSDP2), and the advisory's precondition torch<2.6 does
-    not hold either - we pin torch 2.11.0.
-  evidence: >-
-    grep for 'transformers import Trainer' and 'TrainingArguments' returns 0 matches.
-  approver: Trillion Labs research team
-  re_reviewed: >-
-    2026-12-23: both greps still return 0 matches.
-  expires: 2027-06-30
-
-- id: PYSEC-2025-217
-  aliases: [CVE-2025-14929]
-  component: transformers
-  status: not_affected
-  reason: X-CLIP checkpoint conversion path. We do not use X-CLIP.
-  evidence: grep for 'xclip' and 'x_clip' returns 0 matches.
-  note: >-
-    Aliases corrected on 2026-10-30. This entry used to list GHSA-x9r9-c232-4q39 and
-    CVE-2026-80047, which OSV maps to PYSEC-2026-4174 (custom_generate), not to this
-    advisory; its own alias is CVE-2025-14929. Until then, root's PYSEC-2026-4174 finding
-    passed the gate through this entry. It now has its own entry below, written for every
-    environment.
-  approver: Trillion Labs research team
-  re_reviewed: >-
-    2026-12-23: both greps still return 0 matches.
-  expires: 2027-06-30
 
 - id: PYSEC-2026-2290
   aliases: [GHSA-fgcw-684q-jj6r, CVE-2026-5241]
@@ -429,28 +374,25 @@ finding into a decision that comes back around.
     load_custom_generate() fetches a repository's custom_generate/generate.py into the
     Hugging Face modules cache before the trust_remote_code check. The code only runs
     after that check passes, but the file is written either way. Affected from 4.49.0 to
-    5.8.1, with no fixed release recorded. This entry covers every environment in the
-    repository, root and zoro-1 included, not only inference/gravityocr/. Root and zoro-1
-    resolve transformers>=4.57,<5, where from_pretrained() of any generative model calls
-    load_custom_generate() on the repository it loads, whatever trust_remote_code is
-    (transformers 4.57.6 modeling_utils.py:5079,5103-5111). In the inference/gravityocr/
+    5.8.1, with no fixed release recorded; root pins 5.10.1, outside that range. This entry
+    covers the inference/gravityocr/ server environment. The benchmark serving venvs
+    (transformers 4.57.1) are affected too, but no scan reads the scripts that build them. In the inference/gravityocr/
     server environment (transformers 5.3.0), from_pretrained() calls it only when
     trust_remote_code is true (generation/utils.py:423); serve.sh does not pass
     --trust-remote-code, and SGLang loads GLM-OCR with its own model class and never calls
     transformers' generate().
   mitigation: >-
     Load models only from trusted repositories (trillionlabs/* and vetted upstreams such
-    as Qwen/*), as for PYSEC-2026-2289. The early write lands in the local modules cache,
-    and executing it still needs trust_remote_code. The repository passes it when a user
-    asks for it (train --trust_remote_code), and hard-codes it only in internal tools that
-    load our own Trida checkpoints: benchmark/serving/serve_trida_openai.py:210-212 and the
+    as Qwen/*). The early write lands in the local modules cache, and
+    executing it still needs trust_remote_code. The repository passes it when a user asks
+    for it (train --trust_remote_code), and hard-codes it only in internal tools that load
+    our own Trida checkpoints: benchmark/serving/serve_trida_openai.py:210-212 and the
     zoro-1 serving launchers (inference/zoro-1/serve.py:173 and the vllm/ scripts), which
     pass --trust-remote-code to SGLang or vLLM. Nothing here calls
     generate(custom_generate=...).
   evidence: >-
-    grep for 'custom_generate' returns 0 matches in this repository outside the docs/
-    records (this file and docs/oss/intake/0008-transformers.md), and 0 matches over
-    python/sglang with the patch applied. Generative from_pretrained() call sites:
+    grep for 'custom_generate' returns 0 matches in this repository outside this file, and
+    0 matches over python/sglang with the patch applied. Generative from_pretrained() call sites:
     train/hf_block_diffusion.py:122 (HFBlockDiffusionHybrid inherits it),
     benchmark/serving/serve_qwen3_ar_openai.py:58, serve_qwen3_bd_openai.py:89 and
     serve_trida_openai.py:211. inference/zoro-1/ calls from_pretrained() only for
@@ -459,9 +401,8 @@ finding into a decision that comes back around.
     file, and its config.json, processor_config.json and tokenizer_config.json have no
     auto_map.
   follow_up: >-
-    Lifts when each environment reaches a fixed transformers release. For root and
-    zoro-1 that is the same 5.x-compatibility task as PYSEC-2026-2289; for
-    inference/gravityocr/ it is an SGLang rebase.
+    For inference/gravityocr/, lifts with an SGLang rebase. The benchmark venvs stay on 4.57.1
+    while they serve Trida-7B-Preview's remote code.
   approver: Trillion Labs research team
   re_reviewed: >-
     2026-12-23: still no fixed release recorded; custom_generate still returns 0 matches
@@ -588,8 +529,8 @@ finding into a decision that comes back around.
   reason: >-
     The `transformers serve` command does not enforce its force_model pin. Nothing here runs that
     command: the servers are SGLang, vLLM and this repository's own. Fixed in 5.25.0, which root
-    cannot take (<5 pin) and which SGLang v0.5.10 pins away from (5.3.0). Covers root, zoro-1, the
-    vLLM decision environment (5.19.0) and inference/gravityocr/.
+    cannot take (5.13 and later break the Qwen3.5 trainer) and which SGLang v0.5.10 pins away
+    from (5.3.0). Covers root, zoro-1, the vLLM decision environment (5.19.0) and inference/gravityocr/.
   evidence: >-
     grep for 'transformers serve', 'transformers-cli', 'transformers.commands' and
     'transformers.cli' returns 0 matches in this repository's code, in python/sglang with the
@@ -645,9 +586,8 @@ finding into a decision that comes back around.
     another local model and tokenizer. The attacker is the publisher of the checkpoint. Both vLLM
     environments (0.27.x and 0.32.0) are in range.
   mitigation: >-
-    Serve checkpoints only from trusted repositories (trillionlabs/* and vetted upstreams), as for
-    PYSEC-2026-2289. Both servers already pass trust_remote_code, so an untrusted checkpoint must
-    not be served with them in any case.
+    Serve checkpoints only from trusted repositories (trillionlabs/* and vetted upstreams).
+    Both servers already pass trust_remote_code, so an untrusted checkpoint must not be served with them in any case.
   evidence: >-
     serve_diffusion.sh defaults to trillionlabs/Zoro-1. The decision server does not register
     /detokenize, the endpoint the advisory uses to read the other tokenizer.

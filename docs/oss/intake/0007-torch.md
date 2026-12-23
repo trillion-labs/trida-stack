@@ -7,7 +7,7 @@
 | 획득 경로 | PyPI / pytorch.org |
 | 사용 위치 | `train/`, `inference/`, `benchmark/`; 2.9.1 in the separate `inference/gravityocr/` server environment (see Scope) |
 | 평가 기록일 | 2026-10-13 |
-| 결정 시점 | the exact pin predates this record; it is the only `==` pin in `requirements.txt` |
+| 결정 시점 | the exact pin predates this record |
 | 결정 | **채택** |
 | 총점 | **85 / 100** |
 | 재평가 예정 | 2027-10-13, or at any CUDA/driver change on the training boxes |
@@ -40,7 +40,7 @@ from this record.
 
 ## Decision
 
-Adopt, pinned exactly. `torch==2.11.0` is the only `==` pin in `requirements.txt`
+Adopt, pinned exactly. `requirements.txt` has `torch==2.11.0`
 because the CUDA build must match the driver and the compiled kernels on the
 training boxes; a floating torch silently breaks a cluster.
 

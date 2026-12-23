@@ -66,6 +66,7 @@ testpaths = [
   "tools/test_claim_issue.py",
   "train/test_stream_pack.py",
   "train/test_vlm.py",
+  "train/test_tiny_models.py",
   "train/test_decision.py",
   "train/test_training.py",
 ]

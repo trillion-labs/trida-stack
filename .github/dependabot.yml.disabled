@@ -16,9 +16,8 @@
 #
 # One of those PRs is worth remembering. #11 proposed
 #   transformers  >=4.57,<5  ->  >=5.18.0,<6
-# which is precisely the pin docs/supply-chain/exceptions.md records as deliberate:
-# the Trida checkpoints' remote code does not run on transformers 5.x. A bot cannot
-# know that, which is the argument for review rather than auto-merge -- and the
+# past a pin that was deliberate, to releases that break the trainer (the pin is now an
+# exact 5.10.1: docs/oss/intake/0008-transformers.md). A bot cannot know that, which is the argument for review rather than auto-merge -- and the
 # argument against leaving a noisy bot on until someone starts rubber-stamping it.
 #
 # Dependency *advisories* are unaffected. tools/check_advisories.py still runs on
@@ -28,8 +27,8 @@
 # Before re-enabling, consider:
 #   - interval: monthly   (weekly is loud for a 3-maintainer project)
 #   - open-pull-requests-limit: 2
-#   - ignore: transformers major, torch major -- both are pinned for reasons
-#     recorded in docs/supply-chain/exceptions.md
+#   - ignore: every transformers update, torch major -- both are pinned for reasons
+#     recorded in docs/oss/intake/ (0008, 0007)
 #
 # version: 2
 # updates:
@@ -41,7 +40,6 @@
 #     labels: ["dependencies"]
 #     ignore:
 #       - dependency-name: "transformers"
-#         update-types: ["version-update:semver-major"]
 #       - dependency-name: "torch"
 #         update-types: ["version-update:semver-major"]
 #
