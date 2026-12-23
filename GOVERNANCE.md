@@ -106,10 +106,13 @@ that line is the denominator of our SBOM-coverage metric.
 
 Cutting a release:
 
-1. The change is on `main` and CI is green.
+1. The change is on `main`.
 2. `CHANGELOG.md` gets the version's entry in its own PR.
-3. A maintainer tags and publishes the release.
-4. The `release: published` event runs
+3. CI and Supply chain (including *Release advisory gate*) are green on `main`'s tip, from a run that
+   day: re-run Supply chain with *Run workflow* (it runs on the tip) if the last run is older, because
+   the advisory database moves. Tag that commit.
+4. A maintainer tags and publishes the release.
+5. The `release: published` event runs
    [`release-sbom.yml`](.github/workflows/release-sbom.yml), which builds the source
    archive, generates SPDX and CycloneDX SBOMs, attaches a SLSA provenance
    attestation, and uploads the four assets.
