@@ -6,9 +6,10 @@ deliberate: a scanner wired to `continue-on-error` is, in the guideline's words,
 "관리가 아니라 무시" -- so the scan reports, and the policy decides.
 
 Fails when:
-  * a finding has no entry in docs/supply-chain/exceptions.md
-  * an entry's `expires` date has passed
+  * a finding has no entry in docs/supply-chain/exceptions.md for that advisory AND that package
+  * an entry's `expires` date has passed, or is not a date
   * an entry is missing a required field
+  * a report path it is given is missing or empty (a scan that could not run is not a clean scan)
 
 Usage:
     python tools/check_advisories.py --pip-audit audit.json
@@ -29,6 +30,11 @@ EXCEPTIONS = ROOT / "docs" / "supply-chain" / "exceptions.md"
 REQUIRED = ("id", "component", "status", "reason", "approver", "expires")
 # Scanners disagree on which id is primary: pip-audit leads with PYSEC, grype with
 # GHSA. An exception therefore declares every id the same finding is known by.
+
+
+def norm(name: str) -> str:
+    """PEP 503 name: grype says "PyYAML", pip-audit "pyyaml"."""
+    return re.sub(r"[-_.]+", "-", str(name)).lower()
 
 
 def load_exceptions() -> tuple[dict, list[str]]:
@@ -57,7 +63,10 @@ def load_exceptions() -> tuple[dict, list[str]]:
             if not e.get(field):
                 problems.append(f"{eid}: missing required field '{field}'")
         expires = e.get("expires")
-        if isinstance(expires, dt.date) and expires < today:
+        if expires and not isinstance(expires, dt.date):
+            # A quoted date loads as a string, which the check below would skip forever.
+            problems.append(f"{eid}: expires must be an unquoted YYYY-MM-DD date, got {expires!r}")
+        elif isinstance(expires, dt.date) and expires < today:
             problems.append(
                 f"{eid}: exception expired on {expires}. Re-review it and set a new "
                 f"date, or fix the finding -- do not extend it without re-reading."
@@ -94,7 +103,9 @@ def findings_from_pip_audit(path: pathlib.Path) -> list[tuple[set[str], str]]:
 def findings_from_grype(path: pathlib.Path) -> list[tuple[set[str], str]]:
     data = json.loads(path.read_text())
     out = []
-    for match in data.get("matches", []):
+    # ignoredMatches too: a .grype.yaml `ignore:` rule must not be a second, unreviewed
+    # exception list. Suppressions live in exceptions.md, with a reason and an expiry.
+    for match in data.get("matches", []) + (data.get("ignoredMatches") or []):
         vuln = match.get("vulnerability", {})
         name = match.get("artifact", {}).get("name", "?")
         ids = {vuln.get("id", "?")}
@@ -112,10 +123,13 @@ def main() -> int:
     exceptions, problems = load_exceptions()
 
     findings: list[tuple[set[str], str]] = []
-    if args.pip_audit and args.pip_audit.exists():
-        findings += findings_from_pip_audit(args.pip_audit)
-    if args.grype and args.grype.exists():
-        findings += findings_from_grype(args.grype)
+    for path, read in ((args.pip_audit, findings_from_pip_audit), (args.grype, findings_from_grype)):
+        if path is None:
+            continue
+        if not path.is_file() or path.stat().st_size == 0:
+            print(f"Advisory gate FAILED\n\n{path}: no report (the scan did not run or wrote nothing)")
+            return 1
+        findings += read(path)
 
     # One finding can surface under several ids (PYSEC / GHSA / CVE aliases).
     # Treat it as covered if ANY of its ids is excepted.
@@ -123,8 +137,9 @@ def main() -> int:
     uncovered = []
     for ids, comp in findings:
         seen.setdefault(comp, set()).update(ids)
-        # An exception for another advisory on this package must not cover this one.
-        if not (ids & set(exceptions)):
+        # An exception covers only the advisory (and aliases) it names, on the package it names:
+        # not another advisory on this package, and not this advisory on another package.
+        if not any(norm(exceptions[i].get("component", "")) == norm(comp) for i in ids if i in exceptions):
             uncovered.append((comp, sorted(ids)))
 
     if uncovered:

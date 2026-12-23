@@ -113,7 +113,8 @@ Two-stream Gated-DeltaNet / block-diffusion Triton kernels
   Upstream: https://github.com/yuchen-zhu-zyc/HybridDiffusion @ 6ca547a
   Not vendored here. Assembled from upstream by the fetch/patch recipes in:
     - train/block_gated_delta_rule/     (fetch_kernels.sh + trillion_mods.patch)
-    - inference/zoro-1/sglang/                 (two_stream_diffusion.patch)
+    - inference/zoro-1/sglang/                 (two_stream_diffusion.patch, self_spec_eval_fixes.patch,
+                                                build_backend.sh)
     - inference/zoro-1/vllm/vllm_native_diffusion/KERNELS.md
   These kernels are required to run the two-stream training and diffusion serving
   paths, and Trillion Labs' patches against them are derivative works also bound by

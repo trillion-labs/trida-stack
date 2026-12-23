@@ -73,6 +73,8 @@ benchmark/tau2/results/
 benchmark/ko_agentbench/reports/
 benchmark/ko_agentbench/logs/
 benchmark/functionchat/output/
+# benchmark/agentic/run_suite.sh output (server logs, per-benchmark results, scores)
+/agentic_out/
 benchmark/**/predictions*.jsonl
 
 # PolyForm-NC-derived kernel port — obtained via recipe, not committed. A glob, not a path, so a copy fetched

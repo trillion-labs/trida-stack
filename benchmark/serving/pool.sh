@@ -18,7 +18,7 @@ PY="${PY:-$_REPO/.venv-serve/bin/python}"
 NUM_GPUS="${NUM_GPUS:-8}"
 MODEL="${MODEL:-trillionlabs/Trida-7B-Preview}"   # served-name / BFCL-registered key
 CKPT="${CKPT:-$MODEL}"                            # weights to load (a local BD checkpoint dir)
-SERVE="${SERVE:-serve_trida_openai.py}"
+SERVE="${SERVE:-serve_trida_openai.py}"           # serve_qwen3_bd_openai.py for a Qwen3 BD checkpoint
 PORT="${PORT:-8000}"
 BLOCK_SIZE="${BLOCK_SIZE:-32}"
 THRESHOLD="${THRESHOLD:-0.9}"
@@ -75,11 +75,13 @@ launch_pool() {
 }
 
 # One-shot chat self-check: a one-tool request must return a tool_call or non-empty content.
+# Cap must leave room for long <think> spans (an English-only model burned 512 entirely on
+# reasoning -> empty content -> false failure); SELFCHECK_MAX_TOKENS overrides.
 pool_selfcheck_chat() {
-    "$PY" - "$REMOTE_OPENAI_BASE_URL" "$MODEL" <<'PYCHK'
+    "$PY" - "$REMOTE_OPENAI_BASE_URL" "$MODEL" "${SELFCHECK_MAX_TOKENS:-4096}" <<'PYCHK'
 import sys, json, urllib.request
 base, model = sys.argv[1], sys.argv[2]
-body = {"model": model, "temperature": 0.0, "max_tokens": 512,
+body = {"model": model, "temperature": 0.0, "max_tokens": int(sys.argv[3]),
         "messages": [{"role": "user", "content": "서울 날씨 알려줘"}],
         "tools": [{"type": "function", "function": {"name": "get_weather",
                    "description": "도시의 날씨를 조회",

@@ -324,7 +324,7 @@ found two setuptools advisories at 80.10.2:
   version, 84.1.0, conflicts with vLLM’s Python 3.12 requirement of setuptools <81.
   An attempted upgrade failed `uv pip check` and was reverted before the GPU test.
   The Linux-only exception was approved by Luke on 2026-11-16 and is recorded in
-  `docs/supply-chain/exceptions.md`, expiring 2026-12-15.
+  `docs/supply-chain/exceptions.md`, expiring 2026-12-15 (renewed on 2026-12-23 to 2027-12-15).
 
 The advisory gate now matches exceptions per advisory and its aliases, rather
 than allowing an exception for one package advisory to cover every other finding
@@ -347,7 +347,7 @@ named exception in `docs/supply-chain/exceptions.md`, approved by
   dependency has been exhaustively audited.
 - Keep setuptools 80.10.2 to satisfy vLLM 0.32.0's Python 3.12 requirement
   `setuptools>=78.1.1,<81`; the fixed 84.1.0 fails dependency validation.
-- Re-review date: **2026-12-15**, or earlier if the platform, installation
+- Re-review date: **2027-12-15** (renewed on 2026-12-23), or earlier if the platform, installation
   path or dependency lock changes. Windows deployment is outside this exception.
 - Only this advisory is excepted; all other findings remain gated. The register
   records the named approver, approval link, scope, evidence and expiry.

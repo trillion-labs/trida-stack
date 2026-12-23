@@ -1,0 +1,195 @@
+diff --git a/bench/adapters/litellm_adapter.py b/bench/adapters/litellm_adapter.py
+index 6392f950..2bf651ed 100644
+--- a/bench/adapters/litellm_adapter.py
++++ b/bench/adapters/litellm_adapter.py
+@@ -32,9 +32,12 @@ class LiteLLMAdapter(BaseAdapter):
+         super().__init__(model_name, **config)
+         
+         # Set default configuration
+-        self.temperature = config.get('temperature', 0.7)
+-        self.max_tokens = config.get('max_tokens', 1024)
+-        self.timeout = config.get('timeout', 60)
++        self.temperature = float(os.environ.get("KOAB_TEMPERATURE", config.get("temperature", 0.7)))  # KOAB_TEMPERATURE env override (greedy runs)
++        # KOAB_MAX_TOKENS env override: thinking models need far more than 1024
++        # (the <think> span counts against max_tokens; too-small caps yield empty content)
++        self.max_tokens = int(os.environ.get('KOAB_MAX_TOKENS',
++                                             config.get('max_tokens', 1024)))
++        self.timeout = float(os.environ.get("KOAB_LLM_TIMEOUT", config.get("timeout", 60)))  # per-call LLM timeout override (slow thinking models)
+         
+         # GPT-5 reasoning control parameters (default: low to minimize token usage)
+         self.effort = config.get('effort', 'low')  # low, medium, high
+@@ -187,7 +190,16 @@ class LiteLLMAdapter(BaseAdapter):
+                         "arguments": tool_call.function.arguments
+                     }
+                 })
+-        
++
++        # Keep the model's reasoning (SGLang --reasoning-parser returns it as reasoning_content) so trajectories can
++        # be used as SFT data. KOAB_SAVE_REASONING=1 only; it is also sent back on later steps (interleaved thinking).
++        if os.getenv("KOAB_SAVE_REASONING", "0") == "1":
++            rc = getattr(choice.message, "reasoning_content", None)
++            if rc is None:
++                rc = (getattr(choice.message, "provider_specific_fields", None) or {}).get("reasoning_content")
++            if rc:
++                result["message"]["reasoning_content"] = rc
++
+         return result
+     
+     def reset_conversation(self):
+diff --git a/bench/adapters/openrouter_adapter.py b/bench/adapters/openrouter_adapter.py
+index 83f2d363..c8d9e6d7 100644
+--- a/bench/adapters/openrouter_adapter.py
++++ b/bench/adapters/openrouter_adapter.py
+@@ -46,9 +46,11 @@ class OpenRouterAdapter(BaseAdapter):
+         base_url = config.get("base_url", self.DEFAULT_BASE_URL).rstrip("/")
+         self.endpoint = f"{base_url}/chat/completions"
+ 
+-        self.timeout = config.get("timeout", 60)
++        self.timeout = config.get("timeout", int(os.getenv("OPENROUTER_TIMEOUT", "60")))
+         self.temperature = config.get("temperature", 0.7)
+-        self.max_tokens = config.get("max_tokens", 1024)
++        # Reasoning models spend tokens on hidden reasoning before the visible
++        # answer, so the ceiling must be far above the expected answer length.
++        self.max_tokens = config.get("max_tokens", int(os.getenv("OPENROUTER_MAX_TOKENS", "1024")))
+ 
+         # Optional metadata headers recommended by OpenRouter for rate limiting
+         referer = (
+@@ -133,7 +135,12 @@ class OpenRouterAdapter(BaseAdapter):
+         """Convert canonical Ko-AgentBench format to OpenRouter payload."""
+         payload: Dict[str, Any] = {
+             "model": self.model_id,
+-            "messages": messages,
++            # Reasoning fields are kept in the conversation log for trajectory
++            # analysis but must not be echoed back in API requests.
++            "messages": [
++                {k: v for k, v in m.items() if k not in ("reasoning", "reasoning_details")}
++                for m in messages
++            ],
+             "temperature": self.temperature,
+             "max_tokens": self.max_tokens,
+         }
+@@ -172,11 +179,17 @@ class OpenRouterAdapter(BaseAdapter):
+                         flattened_segments.append(str(segment))
+                 content = "".join(flattened_segments)
+ 
++            normalized_message: Dict[str, Any] = {
++                "role": role,
++                "content": content or "",
++            }
++            if message.get("reasoning"):
++                normalized_message["reasoning"] = message["reasoning"]
++            if message.get("reasoning_details"):
++                normalized_message["reasoning_details"] = message["reasoning_details"]
++
+             normalized_choice: Dict[str, Any] = {
+-                "message": {
+-                    "role": role,
+-                    "content": content or "",
+-                },
++                "message": normalized_message,
+                 "usage": {
+                     "prompt_tokens": usage.get("prompt_tokens"),
+                     "completion_tokens": usage.get("completion_tokens"),
+diff --git a/run_benchmark_with_logging.py b/run_benchmark_with_logging.py
+index cd9b72ec..52cb2a23 100644
+--- a/run_benchmark_with_logging.py
++++ b/run_benchmark_with_logging.py
+@@ -260,8 +260,13 @@ def simplify_result(result: Dict[str, Any]) -> Dict[str, Any]:
+                         "content": content
+                     }
+             
+-            # For user/assistant messages, return as-is
+-            return {"role": role, "content": content}
++            # For user/assistant messages, keep tool_calls and reasoning
++            # fields so saved trajectories capture the full turn
++            formatted = {"role": role, "content": content}
++            for key in ("tool_calls", "reasoning", "reasoning_content", "reasoning_details"):
++                if msg.get(key):
++                    formatted[key] = msg[key]
++            return formatted
+ 
+         # Store complete conversation log
+         simplified["conversation_log"] = {
+@@ -411,6 +416,7 @@ def run_benchmark_on_dataset(
+     run_timestamp: str = None,
+     repetitions: int = 1,
+     multiturn_mode: str = "seed_replay",
++    concurrency: int = 1,
+     **adapter_config: Any
+ ) -> List[Dict[str, Any]]:
+     """Run benchmark on a specific dataset level.
+@@ -519,9 +525,10 @@ def run_benchmark_on_dataset(
+     )
+     
+     all_results = []
+-    
+-    # Execute tasks
+-    for i, task in enumerate(converted_tasks, 1):
++
++    # Execute one task -> return its result dict (concurrency-safe: run_task uses read-only shared
++    # state; results are collected order-preserving below).
++    def _run_one(i, task):
+         print(f"\n{'─'*80}")
+         print(f"Task {i}/{len(converted_tasks)}: {task['id']}")
+         print(f"Level: {task['level']} | Category: {task['category']}")
+@@ -598,8 +605,6 @@ def run_benchmark_on_dataset(
+                 result['resp_schema'] = task.get('expected_output', {})
+             if 'arg_schema' in task:
+                 result['arg_schema'] = task.get('arg_schema', {})
+-            all_results.append(result)
+-            
+             # Print summary
+             print(f"\n[RESULT] Success: {result['success']}")
+             if repetitions > 1:
+@@ -640,10 +645,11 @@ def run_benchmark_on_dataset(
+                 response = result['result']['final_response']
+                 preview = response[:200] + "..." if len(response) > 200 else response
+                 print(f"  Response: {preview}")
+-                
++
++            return result
+         except Exception as e:
+             print(f"\n[ERROR] Execution failed: {e}")
+-            all_results.append({
++            return {
+                 "task_id": task.get('id', 'unknown'),
+                 "instruction": task.get('description', ''),
+                 "level": task.get('level', 0),
+@@ -659,8 +665,18 @@ def run_benchmark_on_dataset(
+                 "execution_time": 0,
+                 "steps_taken": 0,
+                 "tool_invocations": []
+-            })
+-    
++            }
++
++    # Drive tasks: concurrent (ThreadPoolExecutor, order-preserving) when concurrency>1, else sequential.
++    if concurrency and concurrency > 1:
++        from concurrent.futures import ThreadPoolExecutor
++        with ThreadPoolExecutor(max_workers=concurrency) as _ex:
++            all_results = list(_ex.map(lambda _a: _run_one(_a[0], _a[1]),
++                                       list(enumerate(converted_tasks, 1))))
++    else:
++        for i, task in enumerate(converted_tasks, 1):
++            all_results.append(_run_one(i, task))
++
+     # Save results
+     if save_logs and all_results:
+         try:
+@@ -708,6 +724,8 @@ def main():
+                         help="Cache mode for API calls: 'read' = use cached responses only (no real API calls), 'write' = call real APIs and cache results (default: read)")
+     parser.add_argument("--repetitions", type=int, default=1,
+                         help="Number of repetitions for each task to measure pass@k metric (default: 1)")
++    parser.add_argument("--concurrency", type=int, default=1,
++                        help="Number of tasks to run concurrently (data-parallel across server replicas; default: 1)")
+     
+     # GPT-5 reasoning control arguments
+     parser.add_argument("--effort", type=str, default="low",
+@@ -901,6 +919,7 @@ def main():
+                 run_timestamp=run_timestamp,
+                 repetitions=args.repetitions,
+                 multiturn_mode=multiturn_mode,
++                concurrency=args.concurrency,
+                 **adapter_config
+             )
+             all_level_results[level_name] = results

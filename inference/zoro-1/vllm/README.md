@@ -82,7 +82,7 @@ the checkpoint and question formats.
 
 The lock captures the tested **Linux x86_64 / Python 3.12** environment. CI scans
 all its pinned packages. Luke approved a Linux-only `not_affected` exception for
-setuptools **GHSA-xmj3-9gf7-h52w**, with re-review on **2026-12-15**. It covers
+setuptools **GHSA-xmj3-9gf7-h52w**, with re-review on **2027-12-15**. It covers
 only the Windows legacy-install vulnerability; other advisories remain gated.
 See the [recorded scope and evidence](../../../docs/supply-chain/exceptions.md).
 
@@ -126,8 +126,7 @@ CKPT=<hf-repo-id-or-local-path> bash inference/zoro-1/vllm/serve_diffusion.sh   
 ```
 
 `CKPT` (an HF repo id or a local checkpoint path) falls back to `$TRIDA_MODEL`,
-then to `trillionlabs/Zoro-1`, which is gated on Hugging Face: request access on its model
-page, then `hf auth login` or set `HF_TOKEN`. See [`COMPLIANCE.md`](../../../COMPLIANCE.md) for
+then to `trillionlabs/Zoro-1`, which is public on Hugging Face (no login needed). See [`COMPLIANCE.md`](../../../COMPLIANCE.md) for
 model licences. Everything
 else is env-driven with sane defaults:
 

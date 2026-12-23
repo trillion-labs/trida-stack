@@ -6,7 +6,7 @@
 Self-speculative generation and typed decisions from one set of weights, behind an OpenAI-compatible API, in a handful of readable files.
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](../../LICENSE)
-[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
 [![Backends](https://img.shields.io/badge/backends-SGLang%20%C2%B7%20vLLM%20%C2%B7%20MLX-8A2BE2.svg)](#backends)
 
 [Quickstart](#quickstart) · [Test it](#test-it) · [Usage](#usage) · [Decisions](#decisions) · [Backends](#backends) · [Contributing](#contributing)
@@ -32,7 +32,7 @@ Zoro-1 does not support pure iterative diffusion decoding, so there is no `diffu
 source env.example.sh              # sets SGLANG_PYTHON + cache dirs
 pip install -r requirements.txt
 
-# 2. serve Zoro-1 (gated on Hugging Face: request access, then `hf auth login`)
+# 2. serve Zoro-1 (public on Hugging Face: no login needed)
 python serve.py --port 30000                 # default mode: self-spec
 
 # 3. call it (OpenAI-compatible)
@@ -43,13 +43,9 @@ That's it — an OpenAI-compatible endpoint at `http://localhost:30000/v1/chat/c
 
 ### Model access
 
-The model is resolved as **positional arg → `$TRIDA_MODEL` → `trillionlabs/Zoro-1`** (for `decide`, `$TRIDA_DECIDE_MODEL` first), and the same rule applies to the vLLM script (`CKPT` → `$TRIDA_MODEL` → default) and the notebook. Zoro-1 is **gated** on Hugging Face: request access on its model page, then authenticate —
+The model is resolved as **positional arg → `$TRIDA_MODEL` → `trillionlabs/Zoro-1`** (for `decide`, `$TRIDA_DECIDE_MODEL` first), and the same rule applies to the vLLM script (`CKPT` → `$TRIDA_MODEL` → default) and the notebook. Zoro-1 is public on Hugging Face, so no login is needed (an `HF_TOKEN` only raises download rate limits).
 
-```bash
-hf auth login            # or: export HF_TOKEN=hf_...
-```
-
-`serve.py` downloads the checkpoint itself before it starts the backend, in every mode, so a `401` / `Repository not found` at that step means the token is missing or the account has no access yet. The exceptions are `--no-shape`, which passes the id through and leaves the download (and any `401`) to the backend, and `--dry-run`, which downloads nothing. A local checkpoint directory needs no token. The SGLang shim for `causal` / `self-spec` goes to `$TRIDA_SHAPED_DIR` (default `~/.cache/trida/sglang`); `--no-shape` serves the path as given.
+`serve.py` downloads the checkpoint itself before it starts the backend, in every mode, so a `401` / `Repository not found` at that step means a wrong model id, or a private checkpoint your token can't read. The exceptions are `--no-shape`, which passes the id through and leaves the download (and any `401`) to the backend, and `--dry-run`, which downloads nothing. A local checkpoint directory needs no token. The SGLang shim for `causal` / `self-spec` goes to `$TRIDA_SHAPED_DIR` (default `~/.cache/trida/sglang`); `--no-shape` serves the path as given.
 
 ## Test it
 

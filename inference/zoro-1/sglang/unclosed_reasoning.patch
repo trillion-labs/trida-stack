@@ -1,0 +1,43 @@
+diff --git a/eval/sglang/srt/entrypoints/openai/serving_chat.py b/eval/sglang/srt/entrypoints/openai/serving_chat.py
+index 1173e0b..b9a3ab1 100644
+--- a/eval/sglang/srt/entrypoints/openai/serving_chat.py
++++ b/eval/sglang/srt/entrypoints/openai/serving_chat.py
+@@ -3,6 +3,7 @@ from __future__ import annotations
+ import copy
+ import json
+ import logging
++import os
+ import time
+ import uuid
+ from http import HTTPStatus
+@@ -59,6 +60,11 @@ if TYPE_CHECKING:
+ 
+ logger = logging.getLogger(__name__)
+ 
++# A non-streamed reply that ends normally (finish_reason "stop") inside a reasoning block the chat template opened
++# and never closes (no </think>) is the model answering without closing the block. With this set to 1 that text is
++# returned as the content (and parsed for tool calls) instead of as reasoning_content with an empty reply.
++_UNCLOSED_REASONING_AS_CONTENT = os.getenv("SGLANG_UNCLOSED_REASONING_AS_CONTENT", "0") == "1"
++
+ 
+ def normalize_tool_content(role: str, content):
+     """Normalize tool message content from OpenAI array format to plain string.
+@@ -1029,7 +1035,18 @@ class OpenAIServingChat(OpenAIServingBase):
+                         force_reasoning=is_force_reasoning,
+                         request=request,
+                     )
++                    raw_text = text
+                     reasoning_text, text = parser.parse_non_stream(text)
++                    if (
++                        _UNCLOSED_REASONING_AS_CONTENT
++                        and is_force_reasoning
++                        and not (text or "").strip()
++                        and reasoning_text
++                        and parser.detector.think_end_token not in raw_text
++                        and finish_reason
++                        and finish_reason.get("type") == "stop"
++                    ):
++                        text, reasoning_text = reasoning_text, None
+                 except Exception as e:
+                     logger.error(f"Reasoning parsing error: {e}")
+                     return self.create_error_response(
