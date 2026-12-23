@@ -21,17 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/v1/decide` rejects non-boolean/non-auto reasoning values such as `"yes"` and `1`.
   Models/health expose backend capabilities; reasoning stats include sampling.
   Self-spec uses `SGLANG_PYTHON`; `DECIDE_PYTHON` remains the stock environment.
-
-- Decision reasoning: CUDA and MLX now use the configured reasoning cap for both
-  `reasoning: true` and `"auto"` when the budget is omitted or null (default 4096).
-  Boolean reasoning previously defaulted to 768; MLX auto previously used 8192.
-  Explicit budgets above the configured cap are rejected; the cap can be raised
-  with `--reasoning-token-limit` up to 8192.
-- MLX decision fallback: `cut` is now `length`, `empty` or `state_limit` instead of
-  free text. CUDA and MLX report `answers_source` and `reasoning_trimmed` so clients
-  can distinguish direct fallback from completed, possibly trimmed reasoning.
-- Causal `reasoning: true` computes direct answers first for fallback, adding a
-  direct pass and the `direct`, `escalated`, `threshold` and `usage` response fields.
+- SGLang and vLLM decisions with `reasoning: true` compute direct answers first for fallback, adding a
+  direct pass and the `direct`, `escalated` and `threshold` response fields. Direct answers on every
+  backend now report `answers_source: "direct"`.
 - **Breaking** for remote clients: `inference/zoro-1/vllm/serve_diffusion.sh` listens on `127.0.0.1` instead of every
   interface. To serve other machines, set `SERVE_HOST=<address>` and `API_KEY` (clients send
   `Authorization: Bearer <key>`), or use an SSH tunnel; a non-loopback `SERVE_HOST` without a key exits 2. The key
@@ -113,10 +105,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Causal decision serving: `reasoning: "auto"` with a configurable `threshold`,
-  and logical token usage for scored decision rows and generated reasoning.
-- Decision server flags: `--decision-max-state`, `--decision-max-row` and
-  `--reasoning-token-limit`; experimental self-spec decisions via
+- SGLang and vLLM decision serving: `reasoning: "auto"` with a configurable `threshold`, as on MLX.
+- Experimental self-spec decisions via
   `serve_decide.py --backend self-spec` or `serve.py --decision-backend self-spec`.
   The self-spec backend is text-only and serial; probability parity is not yet accepted.
 - Commenting `/take` on a `good first issue` assigns it to you (`tools/claim_issue.py`): one person per issue, one

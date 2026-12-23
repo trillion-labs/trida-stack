@@ -135,10 +135,6 @@ class Request:
             pixel_values, grid, n = image_input(self.image, image_processor, self.max_image_pixels, self.min_image_pixels)
         return Encoded(self.encode_rows(tokenizer, n, max_state=max_state, max_branch=max_branch), pixel_values, grid)
 
-    def state_token_count(self, tokenizer, image_tokens=0):
-        """State length before truncation, including escaped user text and delimiters."""
-        return 1 + (image_tokens + 2 if image_tokens else 0) + len(_user(tokenizer, self.state))
-
     def encode_rows(self, tokenizer, image_tokens=0, *, max_state=MAX_STATE, max_branch=MAX_BRANCH):
         """Torch-free serving rows, also used by MLX with its own image preprocessing."""
         image = []

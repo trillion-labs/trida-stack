@@ -86,7 +86,8 @@ two parity failures or closes #81. Latest main is integrated, including
 Build separate stock and diffusion environments using [the recipe](README.md).
 Apply `two_stream_diffusion.patch`, then `decision_readout.patch`, to the exact
 `6ca547a` checkout. Use `SGLANG_PYTHON` for the diffusion interpreter. The server
-refuses older/missing readout versions. Both patch applications are checked in CI.
+refuses older/missing readout versions. CI checks that the overlay applies to this
+pair and to the full patch set `build_backend.sh` applies.
 
 Run from `inference/zoro-1/sglang`, substituting the same local checkpoint for both:
 

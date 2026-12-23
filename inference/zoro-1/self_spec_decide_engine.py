@@ -29,6 +29,9 @@ class SelfSpecDecideEngine(DecideEngine):
         settings = yaml.safe_load(self.config.read_text())
         if settings.get("causal_prefill") is not True:
             raise ValueError("decisions require causal_prefill: true")
+        if settings.get("presence_penalty"):
+            # Only backends with self_spec_eval_fixes.patch apply it; others ignore it silently.
+            raise ValueError("self-spec decisions do not support presence_penalty in the config")
         self.sampling = {"temperature": settings.get("temperature", 1.0),
                          "top_p": settings.get("top_p", 1.0), "top_k": settings.get("top_k", -1)}
         self._admission = asyncio.Lock()

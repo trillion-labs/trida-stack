@@ -107,8 +107,10 @@ root.
 
 ### Decision readout
 
-For experimental self-spec decisions, also apply this overlay **after** the
-two-stream patch, before installing:
+For experimental self-spec decisions, also apply this overlay **last**, before
+installing. It applies with or without the two optional patches. On the quick
+path, run `build_backend.sh` with `SKIP_SETUP=1`, apply the overlay in the
+checkout, then run `build_backend.sh` again to build the venv:
 
 ```bash
 git apply --check /path/to/inference/zoro-1/sglang/decision_readout.patch

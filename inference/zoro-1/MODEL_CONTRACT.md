@@ -103,8 +103,7 @@ CUDA and MLX. Boolean and auto reasoning both default to the
 configured cap. `usage.input_tokens` sums decision rows actually scored,
 including both passes when present; `usage.output_tokens` counts native
 reasoning completion tokens even on fallback. These are logical API counters,
-not all physical prefix-prefill work. This supplies the fields expected by
-#94; the `/v1/systemone` route itself is still supplied by that separate PR.
+not all physical prefix-prefill work. `/v1/systemone` returns them as `usage`.
 
 This implementation is text-only, eager, one-worker, and serial. Sampling is
 fixed by the server YAML; conflicting request settings are rejected. State and

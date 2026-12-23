@@ -220,7 +220,7 @@ One diffusion engine can also serve `/v1/systemone` and self-spec chat. Install 
 
 ```bash
 python serve.py --mode decide --decision-backend self-spec --mem-fraction 0.5
-# Uses $DECIDE_PYTHON, then $SGLANG_PYTHON, then the current Python.
+# Uses $SGLANG_PYTHON, then the current Python; $DECIDE_PYTHON is for the stock backend only.
 ```
 
 The shared [reasoning contract](#reasoning-contract) also applies to this backend;
@@ -234,13 +234,14 @@ chats are cancelled too. Each K-option question requires
 K+1 serial eager prefills. Sampling is fixed by the server
 YAML (default temperature 1, top-p 0.95, top-k 20, no presence penalty).
 Conflicting chat options return HTTP 400. Use `serve_decide.py --backend self-spec
---self-spec-config FILE` to choose a different YAML.
+--self-spec-config FILE` to choose a different YAML; one with a presence penalty is refused.
 
 H100 smoke measurement (5.5K-token state, three questions): self-spec direct
-judgment took 1.73 s on the first cold-cache call and 1.06–1.56 s warm. A
+judgment took 1.06–1.56 s warm. A cold first request can exceed the 30-second
+readout deadline and return HTTP 500; it succeeded once the kernel cache was filled. A
 completed reasoned judgment took 8.67 s with 344 generated tokens. Stock AR warm
 direct calls took 0.12–0.13 s. These are single-run observations, not a general
-speedup claim; [AR comparison and conditions](sglang/DECISION_PROBE.md#latency-and-ar-comparison).
+speedup claim; [AR comparison and conditions](sglang/DECISION_PROBE.md#latency-observations).
 If abort cleanup fails, `/health` returns 503 until the server is restarted.
 
 **Parity is not yet accepted:** 38/40 independent synthetic cases passed the

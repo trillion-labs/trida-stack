@@ -333,8 +333,10 @@ def main():
     ap.add_argument("--backend", choices=["causal", "self-spec"], default="causal",
                     help="self-spec: experimental text-only server; parity is not yet accepted")
     ap.add_argument("--self-spec-config", help="self-spec YAML; fixes sampling for every generation request")
-    ap.add_argument("--decision-max-state", type=int, default=7552)
-    ap.add_argument("--decision-max-row", type=int, default=8192)
+    ap.add_argument("--decision-max-state", type=int, default=7552,
+                    help="state token limit including delimiters; default 7552")
+    ap.add_argument("--decision-max-row", type=int, default=8192,
+                    help="complete decision-row token limit; default 8192")
     ap.add_argument("--reasoning-token-limit", type=int, default=4096,
                     help="shared reasoning budget cap (1..8192; default 4096)")
     a = ap.parse_args()

@@ -133,9 +133,6 @@ class DecideEngine:
         import sglang as sgl
         from transformers import AutoTokenizer
         self.ckpt, self.reasoning_temperature = ckpt, reasoning_temperature
-        self.context_length = context_length
-        self.decision_max_state, self.decision_max_row = decision_max_state, decision_max_row
-        self.reasoning_token_limit = reasoning_token_limit
         self.tok = AutoTokenizer.from_pretrained(ckpt)
         self.proc = load_image_processor(ckpt)
         saved = torch.load(head_file(ckpt), map_location="cpu", weights_only=True)

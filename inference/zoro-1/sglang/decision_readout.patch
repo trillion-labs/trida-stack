@@ -87,15 +87,14 @@
  
 --- a/eval/sglang/srt/dllm/algorithm/hybrid_diffusion_self_spec.py
 +++ b/eval/sglang/srt/dllm/algorithm/hybrid_diffusion_self_spec.py
-@@ -730,6 +730,8 @@
-             forward_batch.dllm_top_p = self.top_p
-             forward_batch.dllm_temperature = self.temperature
-             out = model_runner.forward(forward_batch, pp_proxy_tensors=None)
+@@ -737,5 +737,7 @@
+             full_topk_ids = getattr(out.logits_output, "full_topk_ids", None)
+             full_topk_probs = getattr(out.logits_output, "full_topk_probs", None)
 +            out.logits_output.trida_decision_prefill = True
 +            out.logits_output.trida_decision_seq_lens = forward_batch.seq_lens.detach().cpu().tolist()
-             forward_batch.dllm_return_argmax_only = False
-             forward_batch.dllm_return_topk_probs = False
-             full_logits = out.logits_output.full_logits
+ 
+             offset = 0
+             for bid in range(batch_size):
 --- a/eval/sglang/srt/managers/scheduler_output_processor_mixin.py
 +++ b/eval/sglang/srt/managers/scheduler_output_processor_mixin.py
 @@ -428,6 +428,8 @@

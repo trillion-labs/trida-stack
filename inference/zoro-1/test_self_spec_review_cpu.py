@@ -5,6 +5,7 @@ from contextlib import aclosing
 import logging
 import os
 from pathlib import Path
+import re
 import sys
 import textwrap
 from types import ModuleType, SimpleNamespace
@@ -189,3 +190,33 @@ def test_capabilities_describe_selfspec_constraints():
                 "serial": True, "reasoning_sampling": e.sampling}
     assert client.get("/health").json()["capabilities"] == expected
     assert client.get("/v1/models").json()["data"][0]["capabilities"] == expected
+
+
+def test_presence_penalty_config_is_refused_before_model_load(monkeypatch):
+    # Unpatched backends ignore presence_penalty, and the reported sampling would not show it.
+    monkeypatch.setattr("decide_engine.DecideEngine.__init__", lambda self, *a, **kw: None)
+    configs = Path(__file__).parent / "configs"
+    with pytest.raises(ValueError, match="presence_penalty"):
+        SelfSpecDecideEngine("checkpoint", config=configs / "zoro1_self_spec_b15_g8_pp15.yaml")
+    assert SelfSpecDecideEngine("checkpoint").sampling == {"temperature": 1.0, "top_p": 0.95, "top_k": 20}
+
+
+@pytest.mark.parametrize("checker", [".github/workflows/ci.yml", "tools/verify_fetch.sh"])
+def test_readout_is_checked_on_every_patch_build_backend_applies(checker):
+    root = Path(__file__).resolve().parents[2]
+    build = (root / "inference/zoro-1/sglang/build_backend.sh").read_text()
+    patches = re.findall(r'apply_patch "\$HERE/([\w.]+)"', build)
+    assert patches[0] == "two_stream_diffusion.patch" and len(patches) > 1
+    text = (root / checker).read_text()
+    assert " ".join([*patches, "decision_readout.patch"]) in text
+    assert "two_stream_diffusion.patch decision_readout.patch" in text   # the minimal stack still works
+
+
+def test_readme_names_the_interpreter_self_spec_uses():
+    readme = (Path(__file__).parent / "README.md").read_text()
+    section = readme.split("### Self-spec decisions (experimental)")[1].split("\n## ")[0]
+    assert "Uses $SGLANG_PYTHON" in section and "Uses $DECIDE_PYTHON" not in section
+    probe = (Path(__file__).parent / "sglang/DECISION_PROBE.md").read_text()
+    headings = {re.sub(r"[^\w -]", "", h).strip().lower().replace(" ", "-")
+                for h in re.findall(r"^#+ (.+)$", probe, re.M)}
+    assert set(re.findall(r"DECISION_PROBE\.md#([\w-]+)", readme)) <= headings

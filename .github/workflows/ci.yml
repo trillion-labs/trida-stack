@@ -122,13 +122,18 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
         with:
           persist-credentials: false
-      - name: Apply both overlays to the pinned fork
+      - name: Apply the readout overlay to the pinned fork, on the minimal and the full patch set
         run: |
           pin=$(sed -n 's/.*HYBRIDDIFFUSION_COMMIT:-\([0-9a-f]*\).*/\1/p' train/block_gated_delta_rule/fetch_kernels.sh)
           git clone --quiet --filter=blob:none --no-checkout https://github.com/yuchen-zhu-zyc/HybridDiffusion "$RUNNER_TEMP/decision-fork"
           git -C "$RUNNER_TEMP/decision-fork" checkout --quiet "$pin"
-          for overlay in two_stream_diffusion.patch decision_readout.patch; do
-            git -C "$RUNNER_TEMP/decision-fork" apply --check "$GITHUB_WORKSPACE/inference/zoro-1/sglang/$overlay"
-            git -C "$RUNNER_TEMP/decision-fork" apply "$GITHUB_WORKSPACE/inference/zoro-1/sglang/$overlay"
+          cd "$RUNNER_TEMP/decision-fork"
+          # The second set is what build_backend.sh applies, then the readout.
+          for patches in \
+            "two_stream_diffusion.patch decision_readout.patch" \
+            "two_stream_diffusion.patch self_spec_eval_fixes.patch unclosed_reasoning.patch decision_readout.patch"; do
+            git reset --quiet --hard
+            git clean -fdq
+            for overlay in $patches; do git apply "$GITHUB_WORKSPACE/inference/zoro-1/sglang/$overlay"; done
+            git diff --name-only -- '*.py' | xargs python3 -m py_compile
           done
-          python3 -m py_compile "$RUNNER_TEMP/decision-fork/eval/sglang/srt/layers/logits_processor.py" "$RUNNER_TEMP/decision-fork/eval/sglang/srt/dllm/mixin/scheduler.py"
