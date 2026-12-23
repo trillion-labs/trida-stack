@@ -349,6 +349,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `inference/zoro-1/eval.py`: `mmlu_extract` no longer reads the first letter of a word, or the article "a", as the
+  choice ("The answer is clearly (D)" gave C, now D). MMLU-Pro accuracy from `eval.py` can differ slightly from
+  earlier runs, up or down; GSM8K scoring is unchanged.
 - Zoro-1 Chat:
   - **Prompt cache across messages:** the tool router's empty reply placeholder was sent as an empty
     assistant turn, so each new message re-read the whole chat (about 80 s at 42k tokens).
