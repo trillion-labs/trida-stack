@@ -28,6 +28,12 @@ Judge defaults to `openrouter/openai/gpt-4.1-mini` — the `openrouter/` prefix 
 OpenRouter (via `KOAB_DIR/.env`'s `OPENROUTER_API_KEY`), so it does **not** hit the local Trida
 endpoint. `OPENAI_API_BASE` is scoped to the run stage only.
 
+`register_ko_agentbench.sh` applies `trida_eval.patch` to the Ko-AgentBench checkout: the
+`--concurrency` flag `run_eval.sh` passes, `KOAB_MAX_TOKENS` / `KOAB_TEMPERATURE` / `KOAB_LLM_TIMEOUT`
+overrides (a reasoning model's `<think>` span counts against the default 1,024-token cap and leaves
+the answer empty), optional reasoning capture (`KOAB_SAVE_REASONING=1`), and tool calls and reasoning
+kept in the saved conversation logs.
+
 ## Run
 
 > **Note:** `*.sbatch` launchers are cluster-specific and are **not tracked** in git (see `.gitignore`). Recover one with `git log --all --diff-filter=D -- <path>` then `git show <rev>:<path>`, or use the tracked `run_eval.sh` / `torchrun` path below.

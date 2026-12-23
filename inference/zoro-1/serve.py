@@ -21,7 +21,7 @@ Usage:
 The model is the optional positional argument; when omitted it falls back to $TRIDA_MODEL (for decide, first
 $TRIDA_DECIDE_MODEL), then to `trillionlabs/Zoro-1`. serve.py downloads a Hugging Face id itself before it starts
 the backend (except with --no-shape, which passes the id through for the backend to download, and --dry-run). Zoro-1
-is gated: request access on its model page, then `hf auth login` or set HF_TOKEN.
+is public on Hugging Face, so no login is needed.
 
 SGLang loads Zoro-1 through the two-stream architecture, so for causal / self-spec the checkpoint is shaped once
 (sglang/tools/shape_for_sglang.py): an HF id is downloaded, then a shim with a rewritten config.json and symlinked

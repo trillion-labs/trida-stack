@@ -6,6 +6,9 @@ two-stream decode kernels) lives in an SGLang backend that is **not vendored in
 this repo**. This directory is the reproducible recipe for building that backend
 from its public upstream, so `--mode self-spec` / `causal` work against Zoro-1.
 
+**Quick path:** `bash inference/zoro-1/sglang/build_backend.sh` runs steps 1–3 below (clone, both patches,
+venv) and prints the `SGLANG_PYTHON` to use. Steps 4–5 are the same either way.
+
 ## What the patch adds
 
 `two_stream_diffusion.patch` is a diff against the public
@@ -53,6 +56,33 @@ tokens after CUDA-graph and activation overhead. `--mem-fraction 0.7` leaves abo
 24 GB, enough for roughly 12–16k. Greedy self-spec (temperature 0) takes a tiled
 argmax path and is not affected.
 
+## What `self_spec_eval_fixes.patch` adds
+
+Applied after `two_stream_diffusion.patch`; needed for the agentic eval suite (`benchmark/agentic/`), optional
+otherwise. It touches 3 files:
+
+- **Presence penalty in self-spec** (`presence_penalty` in the dllm config, e.g.
+  `../configs/zoro1_self_spec_b15_g8_pp15.yaml`). The penalty is subtracted from the logit of every token the
+  request has already generated, before top-k / top-p, on draft and verify rows alike. Set
+  `SGLANG_DLLM_PRESENCE_ROWS` (at least max running requests × block size, e.g. 512) when serving with it: the
+  penalty matrix has to exist before CUDA-graph capture, and the server refuses to start without it.
+- **KV-slot leak.** A decode step in which every request was a newly absorbed prompt emitted no tokens; the
+  loop then skipped those requests' bookkeeping, re-allocated their prompt chunks on the next step and leaked
+  the old slots until the KV pool ran out. Servers died minutes into τ².
+- **Prefill out-of-memory.** Prompts absorbed on earlier steps keep prefilling a chunk per step, but new
+  absorbs didn't count them against the step's budget, so several overlapping absorbs put several 4,096-token
+  chunks of fp32 full-vocabulary logits into one forward pass.
+
+## What `unclosed_reasoning.patch` adds
+
+Applied last; touches `serving_chat.py` only and does nothing unless the server runs with
+`SGLANG_UNCLOSED_REASONING_AS_CONTENT=1` (the agentic suite sets it). The chat template opens a `<think>` block
+and the `qwen3` reasoning parser files everything up to `</think>` as reasoning. A model that answers without ever
+writing `</think>` therefore came back with its whole answer in `reasoning_content` and no content: an empty reply,
+which τ² rejects. In a τ² airline run this was 48 of 58 empty replies. With the variable set, a non-streamed reply
+that ended normally (`finish_reason` "stop", not cut off by the length limit) with no `</think>` is returned as the
+content and parsed for tool calls. A reply that closes `</think>` and writes nothing after it stays empty.
+
 ## Recipe
 
 ### 1. Clone the pinned upstream
@@ -67,6 +97,8 @@ git checkout 6ca547a          # "Initial public release" — the pinned base com
 
 ```bash
 git apply /path/to/inference/zoro-1/sglang/two_stream_diffusion.patch
+git apply /path/to/inference/zoro-1/sglang/self_spec_eval_fixes.patch   # optional; see above
+git apply /path/to/inference/zoro-1/sglang/unclosed_reasoning.patch     # optional; see above
 ```
 
 Verify before applying with `git apply --check <patch>` (exit 0 = applies
@@ -156,6 +188,6 @@ compatible.
 
 - **Base:** `yuchen-zhu-zyc/HybridDiffusion` @ `6ca547a` ("Initial public
   release").
-- **Patch:** `two_stream_diffusion.patch` — pure code, no vendored weights.
+- **Patches:** `two_stream_diffusion.patch`, then `self_spec_eval_fixes.patch` and `unclosed_reasoning.patch` — pure code, no vendored weights.
 
 See [`NOTICE`](NOTICE) for attribution and licensing.

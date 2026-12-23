@@ -7,7 +7,7 @@ name = "trida-stack"
 version = "0.1.0"
 description = "Training and serving stack for Trida two-stream block-diffusion language models"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
 authors = [{ name = "Trillion Labs" }]
 keywords = ["diffusion-language-model", "block-diffusion", "llm", "training", "inference"]
@@ -16,7 +16,7 @@ classifiers = [
   "Intended Audience :: Science/Research",
   "License :: OSI Approved :: Apache Software License",
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
   "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 dynamic = ["dependencies"]
@@ -46,7 +46,9 @@ testpaths = [
   "inference/zoro-1/test_smoke.py",
   "inference/zoro-1/test_jev.py",
   "inference/zoro-1/test_decide_cpu.py",
+  "inference/zoro-1/test_vllm_decide_cpu.py",
   "inference/zoro-1/vllm/vllm_native_diffusion/test_two_stream_cpu.py",
+  "inference/zoro-1/vllm/test_serve_diffusion_launcher.py",
   "inference/gravityocr/test_gravityocr_patch.py",
   "inference/gravityocr/test_gravityocr_launcher.py",
   "inference/gravityocr/test_gravityocr_request.py",
@@ -59,6 +61,8 @@ testpaths = [
   "tools/test_chat.py",
   "tools/test_check_model_card.py",
   "tools/test_check_supply_chain.py",
+  "tools/test_check_advisories.py",
+  "tools/test_claim_issue.py",
   "train/test_stream_pack.py",
   "train/test_vlm.py",
   "train/test_decision.py",
@@ -66,7 +70,7 @@ testpaths = [
 ]
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 line-length = 100
 
 [tool.ruff.lint]
@@ -75,7 +79,9 @@ line-length = 100
 # style backlog. Widen this (and enable `ruff format --check` in CI) in follow-ups.
 select = ["E9", "F63", "F7", "F82"]
 
-# Ad-hoc diagnostics and checkpoint tools (train/tools/). They are not importable library code and are not linted
+# Ad-hoc cluster diagnostics and sweep drivers, kept in the repo as worked examples of how the
+# measurements in the docs were produced. They are not importable library code and are not linted
 # to library standards.
 [tool.ruff.lint.per-file-ignores]
 "train/tools/**" = ["F821"]
+"inference/zoro-1/vllm/tools/**" = ["F821"]

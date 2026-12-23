@@ -6,7 +6,7 @@
 Self-speculative generation and typed decisions from one set of weights, behind an OpenAI-compatible API, in a handful of readable files.
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](../../LICENSE)
-[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
 [![Backends](https://img.shields.io/badge/backends-SGLang%20%C2%B7%20vLLM%20%C2%B7%20MLX-8A2BE2.svg)](#backends)
 
 [Quickstart](#quickstart) · [Test it](#test-it) · [Usage](#usage) · [Decisions](#decisions) · [Backends](#backends) · [Contributing](#contributing)
@@ -32,7 +32,7 @@ Zoro-1 does not support pure iterative diffusion decoding, so there is no `diffu
 source env.example.sh              # sets SGLANG_PYTHON + cache dirs
 pip install -r requirements.txt
 
-# 2. serve Zoro-1 (gated on Hugging Face: request access, then `hf auth login`)
+# 2. serve Zoro-1 (public on Hugging Face: no login needed)
 python serve.py --port 30000                 # default mode: self-spec
 
 # 3. call it (OpenAI-compatible)
@@ -43,13 +43,9 @@ That's it — an OpenAI-compatible endpoint at `http://localhost:30000/v1/chat/c
 
 ### Model access
 
-The model is resolved as **positional arg → `$TRIDA_MODEL` → `trillionlabs/Zoro-1`** (for `decide`, `$TRIDA_DECIDE_MODEL` first), and the same rule applies to the vLLM script (`CKPT` → `$TRIDA_MODEL` → default) and the notebook. Zoro-1 is **gated** on Hugging Face: request access on its model page, then authenticate —
+The model is resolved as **positional arg → `$TRIDA_MODEL` → `trillionlabs/Zoro-1`** (for `decide`, `$TRIDA_DECIDE_MODEL` first), and the same rule applies to the vLLM script (`CKPT` → `$TRIDA_MODEL` → default) and the notebook. Zoro-1 is public on Hugging Face, so no login is needed (an `HF_TOKEN` only raises download rate limits).
 
-```bash
-hf auth login            # or: export HF_TOKEN=hf_...
-```
-
-`serve.py` downloads the checkpoint itself before it starts the backend, in every mode, so a `401` / `Repository not found` at that step means the token is missing or the account has no access yet. The exceptions are `--no-shape`, which passes the id through and leaves the download (and any `401`) to the backend, and `--dry-run`, which downloads nothing. A local checkpoint directory needs no token. The SGLang shim for `causal` / `self-spec` goes to `$TRIDA_SHAPED_DIR` (default `~/.cache/trida/sglang`); `--no-shape` serves the path as given.
+`serve.py` downloads the checkpoint itself before it starts the backend, in every mode, so a `401` / `Repository not found` at that step means a wrong model id, or a private checkpoint your token can't read. The exceptions are `--no-shape`, which passes the id through and leaves the download (and any `401`) to the backend, and `--dry-run`, which downloads nothing. A local checkpoint directory needs no token. The SGLang shim for `causal` / `self-spec` goes to `$TRIDA_SHAPED_DIR` (default `~/.cache/trida/sglang`); `--no-shape` serves the path as given.
 
 ## Test it
 
@@ -128,7 +124,11 @@ Defaults: temp 1.0 / top_p 0.95 / top_k 20, no presence penalty, thinking on, `-
 
 ## Decisions
 
-`serve_decide.py` serves a **decision checkpoint**: one that carries a pointer head (`decision_head.pt`, or `jev_head.pt` as training writes it; see [`MODEL_CONTRACT.md`](MODEL_CONTRACT.md#decision-checkpoints-serve_decidepy)). It answers typed questions about a state with calibrated probabilities. It can also reason first and then decide, and it chats with tool calls. All three run from one in-process engine and one copy of the weights, on **stock SGLang ≥ 0.5.22** with causal decoding. No fork or patch is needed.
+For stock vLLM 0.32.0, use the [vLLM decision server](vllm/README.md#typed-decisions-stock-vllm-0320).
+It shares this API contract and uses one generation engine for decisions, reasoning, and chat.
+The instructions below use SGLang.
+
+`serve_decide.py` serves a **decision checkpoint**: one that carries a pointer head (`jev_head.pt`, see [`MODEL_CONTRACT.md`](MODEL_CONTRACT.md#decision-checkpoints-serve_decidepy)). It answers typed questions about a state with calibrated probabilities. It can also reason first and then decide, and it chats with tool calls. All three run from one in-process engine and one copy of the weights, on **stock SGLang ≥ 0.5.22** with causal decoding. No fork or patch is needed.
 
 ```bash
 pip install "sglang>=0.5.22" fastapi uvicorn             # a stock SGLang env, separate from the diffusion backend's
@@ -234,7 +234,7 @@ MAX_NUM_SEQS=8 bash vllm/serve_diffusion.sh               # batched self-spec (P
 MODE=causal bash vllm/serve_diffusion.sh                  # AR reference; CKPT=<hf-id-or-local-path> for another checkpoint
 ```
 
-Runs self-spec as an out-of-tree plugin (arch `Qwen3_5ForBlockDiffusion`): FULL cuda graphs for a single stream, PIECEWISE for batched serving, lossless in both. See [`vllm/README.md`](vllm/README.md) for env knobs and status.
+Runs self-spec as an out-of-tree plugin (arch `Qwen3_5ForBlockDiffusion`): FULL cuda graphs for a single stream, PIECEWISE for batched serving, lossless in both. It listens on `127.0.0.1`; `SERVE_HOST` with an `API_KEY` opens it to the network. See [`vllm/README.md`](vllm/README.md) for env knobs, network access and status.
 
 ## Install & environment
 

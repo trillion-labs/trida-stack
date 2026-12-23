@@ -1,4 +1,92 @@
-# vLLM native block-diffusion backend
+# vLLM serving
+
+## Typed decisions (stock vLLM 0.32.0)
+
+Serve the same `/v1/systemone` request and response contract as the SGLang decision
+server, including images and `reasoning: true`:
+
+```bash
+uv venv --python 3.12 .venv-vllm-decide
+source .venv-vllm-decide/bin/activate
+uv pip sync -r inference/zoro-1/vllm/requirements-decide-lock.txt
+python inference/zoro-1/vllm/serve_decide.py /path/to/checkpoint --port 30001
+```
+
+The checkpoint must contain `decision_head.pt` (preferred) or legacy `jev_head.pt`. The encoder, pointer-head definition,
+answer formatting, and chat HTTP handler are shared with the SGLang path.
+One generation engine handles decisions, reasoning, and chat, loading the
+backbone **once**. Our worker extension reads the last prompt hidden state
+before the unchanged vocabulary projection. Like SGLang, a question with K
+options uses K+1 prefixes to read its option ends and `<decide>`.
+No diffusion plugin, external kernel fetch, or vLLM source patch is required.
+
+**Experimental:** HTTP end-to-end checks pass, but SGLang probability parity is
+not fully established. A reviewer’s H100 probe found a **0.0222** long-input
+probability gap (the earlier probe found 0.012), exceeding the unchanged 0.01
+target, while selected options agreed. See [validation results](DECISION_VALIDATION.md)
+and the [completed strategy/parity comparison](DECISION_COMPARISON.md).
+
+`--mem-fraction` defaults to `0.5` for this one engine. The implementation
+uses one worker with eager execution and disables prefix caching, chunked
+prefill, and speculation. `--max-concurrency` accepts **1, 2, or 4** (default **4**),
+sharing the limit across generation and capture. Streaming chat occupies one
+slot until completion or cancellation. Four open chat streams can therefore
+block all decision captures; a busy chat load can delay each successive prefix. Use `--max-concurrency 1` for the original
+serial execution path.
+
+For concurrent capture, the extension wraps the V2 worker's `add_requests` and
+`sample` methods. Pre-armed tickets bind each capture to its native request ID
+and final-prefill logits row; normal generation rows are ignored. Missing,
+stale, or ambiguous captures are rejected. HTTP disconnects cancel nonstreaming decision and chat
+work and clean up its ticket before releasing the slot. The serial fallback
+wraps `compute_logits` instead. Revalidate these internal hooks when upgrading
+vLLM; CUDA graphs, distributed execution, and higher concurrency are unsupported.
+Batching can change BF16 probabilities slightly. K+1 prefix prefills also cost
+more work than one full-row pooling pass. Within each question, prefixes run
+**sequentially** without prefix caching. A reviewer measured a 7.5K-token state
+with five options at **0.94 s** versus SGLang’s **0.33 s** cold / **0.06–0.09 s**
+warm; four parallel copies took **3.56 s** versus **0.15 s**. These are small
+H100 probes, not a throughput guarantee. See the full table in
+[validation notes](DECISION_VALIDATION.md). Long-duration stability is untested.
+
+Images accompany every prefix. Stock vLLM’s processor cache is enabled by default
+(4 GiB), and its worker caches vision outputs by image hash. We have checked those
+code paths, but have not measured vision-forward reuse across these sequential
+requests. Do not assume the image encoder runs only once per question.
+Generation defaults to vLLM's PyTorch sampler, avoiding an optional FlashInfer
+sampling-kernel build. Sampling temperature, top-k, and top-p are unchanged.
+
+```bash
+curl http://localhost:30001/v1/systemone -H 'Content-Type: application/json' -d '{
+  "model": "zoro-1", "state": "The invoice is 120 EUR; the limit is 100 EUR.",
+              "questions": {"over_limit": {"type": "noul", "instructions": "The invoice exceeds the limit."}},
+  "reasoning": false
+}'
+```
+
+The default context is 16,384 tokens; decision encoding retains the existing
+7,552-token state and 8,192-token row limits. `--decision-max-state`,
+`--decision-max-row`, and `--reasoning-token-limit` use the shared SGLang bounds:
+a state/row gap of at least 640 tokens and a reasoning cap of 4,096 by default,
+configurable up to 8,192. Smaller contexts are supported when the configured row limit fits.
+The prompt and budget must fit the context. Unfinished or empty reasoning falls back to direct
+answers with `cut` and `answers_source: "direct"`. Reasoning fitting uses the shared SGLang/MLX helper: reserve the longest
+question, preserve the original state and keep the reasoning conclusion. Partial
+reasoning is reported with `reasoning_trimmed: true`; no room yields
+`cut: "state_limit"` and direct answers. Strict benchmark clients must reject cuts
+and trimming.
+
+`/v1/chat/completions` (including streaming), `/v1/models`, and `/health` use the
+shared HTTP implementation. See [MODEL_CONTRACT.md](../MODEL_CONTRACT.md) for
+the checkpoint and question formats.
+
+The lock captures the tested **Linux x86_64 / Python 3.12** environment. CI scans
+all its pinned packages. Luke approved a Linux-only `not_affected` exception for
+setuptools **GHSA-xmj3-9gf7-h52w**, with re-review on **2027-12-15**. It covers
+only the Windows legacy-install vulnerability; other advisories remain gated.
+See the [recorded scope and evidence](../../../docs/supply-chain/exceptions.md).
+
+## Native block-diffusion backend (vLLM 0.27.x)
 
 A self-contained **vLLM 0.27.x** backend that serves the Qwen3.5 two-stream
 **block-diffusion** checkpoint **natively**, via vLLM's in-tree `ModelState`
@@ -38,8 +126,7 @@ CKPT=<hf-repo-id-or-local-path> bash inference/zoro-1/vllm/serve_diffusion.sh   
 ```
 
 `CKPT` (an HF repo id or a local checkpoint path) falls back to `$TRIDA_MODEL`,
-then to `trillionlabs/Zoro-1`, which is gated on Hugging Face: request access on its model
-page, then `hf auth login` or set `HF_TOKEN`. See [`COMPLIANCE.md`](../../../COMPLIANCE.md) for
+then to `trillionlabs/Zoro-1`, which is public on Hugging Face (no login needed). See [`COMPLIANCE.md`](../../../COMPLIANCE.md) for
 model licences. Everything
 else is env-driven with sane defaults:
 
@@ -47,6 +134,8 @@ else is env-driven with sane defaults:
 |---|---|---|
 | `CKPT` | `$TRIDA_MODEL`, else `trillionlabs/Zoro-1` | HF repo id or local path to the checkpoint |
 | `MODE` | `self-spec` | `self-spec` \| `causal` \| `diffusion` (pure denoising; Zoro-1 does not support it) |
+| `SERVE_HOST` | `127.0.0.1` | bind address; a non-loopback address requires `API_KEY` (else exit 2). See [Network access](#network-access) |
+| `API_KEY` | `$VLLM_API_KEY`, else *(unset)* | bearer key vLLM then requires on its `/v1` routes. Printable ASCII without spaces |
 | `PORT` | `8000` | server port |
 | `SERVED_NAME` | `trida` | model id exposed on `/v1/models` (`chat.py`/`eval.py` pick it up automatically) |
 | `MAX_NUM_SEQS` | `1` | concurrent sequences per replica; `1` = latency mode |
@@ -62,9 +151,35 @@ else is env-driven with sane defaults:
 | `CANVAS` / `THRESHOLD` / `MAX_STEPS` | `3` / `0.95` / `8` | `MODE=diffusion` only: block B=4 canvas, commit gate, max denoising steps |
 
 The script sets `VLLM_PLUGINS=trida_diffusion` and serves an OpenAI-compatible
-endpoint at `http://<host>:<PORT>/v1/chat/completions`. It runs with a plain
+endpoint at `http://<SERVE_HOST>:<PORT>/v1/chat/completions`. It runs with a plain
 `vllm` on PATH. On older GPU drivers you may additionally need a CUDA compat shim
 on `LD_LIBRARY_PATH` — export it yourself before running.
+
+### Network access
+
+The HTTP server listens on `127.0.0.1`, so only this machine can reach the API. `torch.distributed` still opens a
+port of its own on every interface, whatever `SERVE_HOST` is: firewall the machine if its network is untrusted. From
+another machine, an SSH tunnel needs no change on the server:
+
+```bash
+ssh -N -L 8000:127.0.0.1:8000 <server>
+```
+
+To listen on the network, or inside a container with a published port, set a bind address and a key:
+
+```bash
+export API_KEY="$(openssl rand -hex 32)"
+SERVE_HOST=0.0.0.0 bash inference/zoro-1/vllm/serve_diffusion.sh
+```
+
+- Clients then send `Authorization: Bearer <key>`. `chat.py`, `eval.py`, `eval_ifeval.py` and the notebook send no
+  key, so use them against a server without one (through the tunnel if it is remote). An `API_KEY` or `VLLM_API_KEY`
+  already exported in your shell also turns the check on; the script prints a note when a key is set.
+- The script passes the key to vLLM in the environment (`VLLM_API_KEY`), so it is in neither the process list nor
+  vLLM's startup log.
+- **The key does not protect every route.** vLLM 0.27 checks it on `/v1`, `/v2`, `/inference` and `/cohere` only.
+  `/invocations`, which also runs the model, `/tokenize` and others stay open. Let only trusted clients reach the
+  port, or put a reverse proxy that forwards `/v1` alone in front.
 
 ### Verify it's running
 
@@ -77,6 +192,7 @@ curl -s http://localhost:${PORT:-8000}/v1/chat/completions \
   | python -m json.tool
 ```
 
+With a key, add `-H "Authorization: Bearer $API_KEY"`; with a specific `SERVE_HOST`, use that address.
 A JSON reply with a `choices[0].message.content` field means the backend is
 serving. `model` must be `trida-bd` (the served name the script sets).
 
@@ -111,7 +227,7 @@ vs 0.026/0.135). Job 4216, 2026-09-18.
 ```bash
 # N = draft block (gen) size; canvas is 2N-1 slots (= the model's block of 8 for N=4), and the config
 # value is 2N-2 because vLLM adds the bonus token. FULL_AND_PIECEWISE for one stream; PIECEWISE for --max-num-seqs > 1.
-TRIDA_SELFSPEC_N=4 vllm serve <ckpt> --served-model-name trida \
+TRIDA_SELFSPEC_N=4 vllm serve <ckpt> --host 127.0.0.1 --served-model-name trida \
   --hf-overrides '{"architectures":["Qwen3_5ForBlockDiffusion"],"canvas_length":6,"mask_id":248077,"confidence_threshold":0.90}' \
   --diffusion-config '{"canvas_length":6,"max_denoising_steps":8}' \
   --compilation-config '{"cudagraph_mode":"FULL_AND_PIECEWISE"}' \
