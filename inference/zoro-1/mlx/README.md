@@ -121,7 +121,8 @@ curl -s localhost:8080/v1/systemone -H 'Content-Type: application/json' -d '{
   `--decision-cache-mb` bounds retained state memory (1024 MiB by default; 0 disables reuse).
   This cache is independent of the chat cache and uses image-content keys.
 - Images go in the top-level `images` list on `/v1/systemone` (at most one: a data URL, bare
-  base64, or `{"url": ...}` holding either), and inside `request` on the deprecated `/v1/decide`.
+  base64, or `{"url": ...}` holding either; a singular `image` is a 422), and inside `request` on the deprecated
+  `/v1/decide`.
   No request reads local paths or fetches remote URLs. `min_image_pixels` / `max_image_pixels` control resolution
   (448×448 maximum by default); direct Python calls may also pass a PIL image. Requests never name files:
   open one with `decide_request.open_image(path)` first.

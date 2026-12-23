@@ -219,6 +219,7 @@ def test_systemone_request_maps_the_envelope():
     assert request == {**REQ, "image": "data:x"}
     assert opts == {"reasoning": True, "max_reasoning_tokens": 64}   # unknown top-level keys are ignored
     assert systemone_request({**body, "images": ["abc"]})[0]["image"] == "abc"
+    assert systemone_request({**body, "image": None})[0]["image"] == "data:x"   # null means unset
     assert systemone_request(body, extensions=("metadata",))[1]["metadata"] == {"ignored": True}
 
 
@@ -228,6 +229,7 @@ def test_systemone_request_maps_the_envelope():
     ({"state": "s", "model": " ", "questions": REQ["questions"]}, "non-empty string"),
     ({"state": "s", "model": "m", "questions": REQ["questions"], "images": ["a", "b"]}, "at most one image"),
     ({"state": "s", "model": "m", "questions": REQ["questions"], "images": [{"detail": "low"}]}, "'images' entries"),
+    ({"state": "s", "model": "m", "questions": REQ["questions"], "image": "abc"}, "'images': "),
     ([], "must be an object"),
 ])
 def test_systemone_request_rejects(bad, msg):
@@ -314,6 +316,7 @@ def test_systemone_endpoint():
     pytest.importorskip("PIL")
     for bad in ({**body, "model": None}, {k: v for k, v in body.items() if k != "model"},
                 {**body, "questions": {"x": {"type": "rank"}}}, {**body, "images": ["/etc/hosts"]},
+                {**body, "image": "/etc/hosts"},
                 {**body, "max_reasoning_tokens": "many"}, {**body, "temperature": -1}, {**body, "temperature": 0},
                 {**body, "max_reasoning_tokens": 0}, {**body, "reasoning": "false"}, {**body, "reasoning": "auto"}):
         r = client.post("/v1/systemone", json=bad)
