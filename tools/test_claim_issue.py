@@ -14,13 +14,22 @@ spec.loader.exec_module(claim_issue)
 class FakeGitHub:
     """Stands in for the GitHub API: serves one issue and the user's other issues, records writes."""
 
-    def __init__(self, assignees=(), held=(), state="open", labels=("good first issue",), assignable=True):
+    def __init__(self, assignees=(), held=(), state="open", labels=("good first issue",), assignable=True,
+                 closed_by_merged_prs=()):
         self.issue = {"number": 7, "state": state, "labels": [{"name": n} for n in labels],
                       "assignees": [{"login": a} for a in assignees]}
         self.held, self.assignable = list(held), assignable
+        self.closed_by_merged_prs = [
+            {"number": n, "repository": {"nameWithOwner": repo}, "labels": {"nodes": [{"name": label}]}}
+            for n, repo, label in closed_by_merged_prs]
+        self.searches = []
         self.assigned, self.comments, self.queries = [], [], []
 
     def __call__(self, path, params=None, body=None):
+        if path == "/graphql":
+            self.searches.append(body["variables"]["q"])
+            return {"data": {"search": {"nodes": [
+                {"closingIssuesReferences": {"nodes": [i]}} for i in self.closed_by_merged_prs]}}}
         if path.endswith("/assignees"):
             self.assigned += body["assignees"]
             return {"assignees": [{"login": a} for a in body["assignees"]] if self.assignable else []}
@@ -62,6 +71,19 @@ def test_second_issue_is_refused_even_after_the_first_is_closed(monkeypatch, tmp
     assert github.assigned == []
     assert "#3" in github.comments[0]
     assert github.queries == [{"assignee": "newcomer", "labels": "good first issue", "state": "all"}]
+
+
+def test_a_merged_pr_that_closed_a_good_first_issue_counts_without_take(monkeypatch, tmp_path):
+    github = run(monkeypatch, tmp_path, FakeGitHub(closed_by_merged_prs=[(3, "o/r", "good first issue")]))
+    assert github.assigned == []
+    assert "#3" in github.comments[0]
+    assert github.searches == ["repo:o/r is:pr is:merged author:newcomer"]
+
+
+@pytest.mark.parametrize("closed", [(3, "o/r", "bug"), (3, "other/repo", "good first issue")])
+def test_a_merged_pr_that_closed_anything_else_does_not_count(monkeypatch, tmp_path, closed):
+    github = run(monkeypatch, tmp_path, FakeGitHub(closed_by_merged_prs=[closed]))
+    assert github.assigned == ["newcomer"]
 
 
 def test_a_labelled_pull_request_does_not_count_as_an_issue(monkeypatch, tmp_path):

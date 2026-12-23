@@ -2,8 +2,10 @@
 """Assign a good first issue to whoever comments `/take` on it.
 
 One person per issue, and one good first issue per person. The second rule counts
-closed issues too: these are for first contributions, so a newcomer should not find
-them all taken by the same few people. A maintainer can still assign anyone by hand.
+closed issues too, and issues closed by the person's merged pull requests, because
+anyone can open one without `/take`. These are for first contributions, so a newcomer
+should not find them all taken by the same few people. A maintainer can still assign
+anyone by hand.
 
 The issue is read again from the API instead of trusting the event, because two
 people can comment before the first run finishes.
@@ -24,6 +26,15 @@ import urllib.request
 
 API = "https://api.github.com"
 LABEL = "good first issue"
+# GitHub links a pull request to the issues it closes only in GraphQL, not in REST.
+CLOSED_BY_MERGED_PRS = """
+query($q: String!) {
+  search(query: $q, type: ISSUE, first: 50) {
+    nodes { ... on PullRequest { closingIssuesReferences(first: 20) { nodes {
+      number repository { nameWithOwner } labels(first: 20) { nodes { name } }
+    } } } }
+  }
+}"""
 
 
 def gh(path: str, params: dict | None = None, body: dict | None = None):
@@ -36,6 +47,15 @@ def gh(path: str, params: dict | None = None, body: dict | None = None):
     })
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.load(r)
+
+
+def finished(repo: str, login: str) -> list[int]:
+    """Good first issues in `repo` that this person's merged pull requests closed."""
+    found = gh("/graphql", body={"query": CLOSED_BY_MERGED_PRS, "variables": {
+        "q": f"repo:{repo} is:pr is:merged author:{login}"}})
+    return [i["number"] for pr in found["data"]["search"]["nodes"]
+            for i in pr["closingIssuesReferences"]["nodes"]
+            if i["repository"]["nameWithOwner"] == repo and LABEL in [n["name"] for n in i["labels"]["nodes"]]]
 
 
 def claim(repo: str, number: int, login: str) -> str | None:
@@ -52,9 +72,9 @@ def claim(repo: str, number: int, login: str) -> str | None:
                 f"[open good first issues](https://github.com/{repo}/contribute).")
 
     held = gh(f"/repos/{repo}/issues", {"assignee": login, "labels": LABEL, "state": "all"})
-    held = [i["number"] for i in held if "pull_request" not in i]
+    held = [i["number"] for i in held if "pull_request" not in i] or finished(repo, login)
     if held:
-        return (f"Hi @{login}, you already have #{held[0]}, and good first issues are one per person so "
+        return (f"Hi @{login}, you already took #{held[0]}, and good first issues are one per person so "
                 "that everyone gets a turn. To work on something else, ask a maintainer here.")
 
     # GitHub ignores a login it cannot assign and still answers 201, so check who is on the issue now.
