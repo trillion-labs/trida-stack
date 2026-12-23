@@ -107,3 +107,10 @@ def test_visible_hides_tool_output_from_the_user_llm():
          "result": "aws_secret_access_key = SECRET123"}]}])
     assert "SECRET123" not in seen and "credentials" not in seen
     assert "run_shell" in seen and "done" in seen and seen.endswith("done")
+
+
+def test_parse_json_returns_first_complete_object():
+    assert simuser.parse_json('{"a": 1} and {"b": 2}') == {"a": 1}
+    assert simuser.parse_json('note {not json} then {"a": 1} and {"b": 2}') == {"a": 1}
+    assert simuser.parse_json("no object here") is None
+    assert simuser.parse_json("[1, 2, 3]") is None
