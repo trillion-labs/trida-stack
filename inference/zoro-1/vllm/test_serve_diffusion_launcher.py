@@ -134,3 +134,12 @@ def test_non_loopback_says_what_the_key_does_not_cover(launch):
     r = launch(SERVE_HOST="0.0.0.0", API_KEY="sk-test")
     assert "/invocations" in r.stderr
     assert "/invocations" not in launch().stderr
+
+
+@pytest.mark.parametrize("name", ["API_KEY", "VLLM_API_KEY"])
+def test_a_key_on_loopback_is_announced(launch, name):
+    # A key exported for something else also turns authentication on, and chat.py / eval.py send none.
+    r = launch(**{name: "sk-test"})
+    assert r.returncode == 0, r.stderr
+    assert "Authorization: Bearer" in r.stderr and "sk-test" not in r.stderr
+    assert launch().stderr == ""

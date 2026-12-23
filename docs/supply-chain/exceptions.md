@@ -625,13 +625,14 @@ finding into a decision that comes back around.
     is exposed. The decision server (0.32.0) is not: it uses vLLM's engine behind this repository's
     own HTTP routes, which do not include those endpoints.
   mitigation: >-
-    serve_diffusion.sh listens on 127.0.0.1. Another SERVE_HOST requires API_KEY, which vLLM checks
-    on both endpoints; give the key only to trusted clients.
+    serve_diffusion.sh listens on 127.0.0.1. Its API_KEY covers these two endpoints but not
+    /invocations and /tokenize, which fetch the media in chat messages the same way and stay open:
+    with another SERVE_HOST, run it only on a trusted network.
   evidence: >-
     serve_diffusion.sh passes --host and hands the key over as VLLM_API_KEY; vLLM 0.27.0's
-    AuthenticationMiddleware guards /v1. serve_decide.py registers only /health,
-    /v1/models, /v1/systemone, /v1/decide and /v1/chat/completions; vllm_decide_engine.py builds
-    AsyncLLM directly.
+    AuthenticationMiddleware guards /v1, not /invocations or /tokenize.
+    serve_decide.py registers only /health, /v1/models, /v1/systemone, /v1/decide and
+    /v1/chat/completions; vllm_decide_engine.py builds AsyncLLM directly.
   follow_up: >-
     Move the decision lock to vLLM 0.33.0 or later after H100 revalidation, and port the diffusion
     plugin past 0.27.

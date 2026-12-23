@@ -48,6 +48,7 @@ if [ -n "$API_KEY" ]; then
   key_re='^[!-~]+$'   # printable ASCII, no spaces (checked in the C locale)
   ( LC_ALL=C; [[ $API_KEY =~ $key_re ]] ) || die "API_KEY must be printable ASCII without spaces"
   export VLLM_API_KEY="$API_KEY"
+  echo "[serve_diffusion] note: a key is set (API_KEY or VLLM_API_KEY): /v1 requests must send 'Authorization: Bearer <key>'." >&2
 elif ! is_loopback "$SERVE_HOST"; then
   die "SERVE_HOST=$SERVE_HOST is not a loopback address: set API_KEY, or keep SERVE_HOST=127.0.0.1"
 fi

@@ -157,8 +157,9 @@ on `LD_LIBRARY_PATH` — export it yourself before running.
 
 ### Network access
 
-The server listens on `127.0.0.1`, so only this machine can reach it. From another machine, an SSH tunnel needs no
-change on the server:
+The HTTP server listens on `127.0.0.1`, so only this machine can reach the API. `torch.distributed` still opens a
+port of its own on every interface, whatever `SERVE_HOST` is: firewall the machine if its network is untrusted. From
+another machine, an SSH tunnel needs no change on the server:
 
 ```bash
 ssh -N -L 8000:127.0.0.1:8000 <server>
@@ -172,13 +173,13 @@ SERVE_HOST=0.0.0.0 bash inference/zoro-1/vllm/serve_diffusion.sh
 ```
 
 - Clients then send `Authorization: Bearer <key>`. `chat.py`, `eval.py`, `eval_ifeval.py` and the notebook send no
-  key, so use them against a server without one (through the tunnel if it is remote).
+  key, so use them against a server without one (through the tunnel if it is remote). An `API_KEY` or `VLLM_API_KEY`
+  already exported in your shell also turns the check on; the script prints a note when a key is set.
 - The script passes the key to vLLM in the environment (`VLLM_API_KEY`), so it is in neither the process list nor
   vLLM's startup log.
 - **The key does not protect every route.** vLLM 0.27 checks it on `/v1`, `/v2`, `/inference` and `/cohere` only.
-  `/invocations`, which also runs the model, `/tokenize` and others stay open, and `torch.distributed` opens a port
-  of its own on every interface whatever `SERVE_HOST` is. Let only trusted clients reach the machine, with a
-  firewall or a reverse proxy that forwards `/v1` alone.
+  `/invocations`, which also runs the model, `/tokenize` and others stay open. Let only trusted clients reach the
+  port, or put a reverse proxy that forwards `/v1` alone in front.
 
 ### Verify it's running
 
@@ -191,6 +192,7 @@ curl -s http://localhost:${PORT:-8000}/v1/chat/completions \
   | python -m json.tool
 ```
 
+With a key, add `-H "Authorization: Bearer $API_KEY"`; with a specific `SERVE_HOST`, use that address.
 A JSON reply with a `choices[0].message.content` field means the backend is
 serving. `model` must be `trida-bd` (the served name the script sets).
 
