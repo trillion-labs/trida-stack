@@ -52,6 +52,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   could be spent entirely on reasoning and fail a healthy server.
 - Ko-AgentBench and FunctionChat-Bench setup now patch those checkouts (`trida_eval.patch` in each). `ko_agentbench/run_eval.sh` passes `--concurrency`, which upstream Ko-AgentBench
   does not have, so earlier setups failed at the first run.
+- `trillionlabs/Zoro-1` is public on Hugging Face, so the docs no longer tell users to request access and
+  `hf auth login` before downloading it: COMPLIANCE.md section 4b (now `public`, which the model-card check
+  compares against the Hub), the root and Korean READMEs, `inference/zoro-1` (README, `serve.py`,
+  `env.example.sh`, notebook, vLLM README and `serve_diffusion.sh`) and `demo/zoro-1/README.md`.
 - `inference/gravityocr/serve_mac.py` no longer needs the Gravity app: it runs the MLX engine copied into
   `inference/gravityocr/mac/ocr`, in a venv `mac/setup.sh` builds. **Breaking** for the command from #86:
   `--gravity-app` is replaced by `--engine` (a directory holding the `ocr` package; pass

@@ -7,8 +7,7 @@
 #     pip install -e inference/zoro-1/vllm
 #
 # Everything is env-driven. The checkpoint is CKPT, falling back to TRIDA_MODEL, then to the
-# default trillionlabs/Zoro-1 (gated on HF: your account needs access,
-# then `huggingface-cli login` or HF_TOKEN).
+# default trillionlabs/Zoro-1 (public on HF: no login needed).
 #     bash inference/zoro-1/vllm/serve_diffusion.sh                        # self-spec (default), one stream
 #     MAX_NUM_SEQS=8 bash inference/zoro-1/vllm/serve_diffusion.sh         # self-spec, batched (PIECEWISE graphs)
 #     MODE=causal bash inference/zoro-1/vllm/serve_diffusion.sh            # plain autoregressive, stock vLLM

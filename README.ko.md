@@ -36,7 +36,7 @@
 
 | 모델 | 설명 | 서빙 방법 |
 |---|---|---|
-| [![Zoro-1](https://img.shields.io/badge/%F0%9F%A4%97-trillionlabs%2FZoro--1-yellow)](https://huggingface.co/trillionlabs/Zoro-1) | Qwen3.5-4B 기반의 4B 투스트림 블록 디퓨전 모델입니다. 에이전트 작업과 **의사결정 작업**을 함께 학습했습니다(`decision_head.pt` 포인터 헤드). 접근이 제한된 모델이므로 접근 권한을 요청한 뒤 `hf auth login`으로 인증해야 합니다. | [`inference/zoro-1/`](inference/zoro-1/): `--mode self-spec`(기본) / `causal` / `decide` |
+| [![Zoro-1](https://img.shields.io/badge/%F0%9F%A4%97-trillionlabs%2FZoro--1-yellow)](https://huggingface.co/trillionlabs/Zoro-1) | Qwen3.5-4B 기반의 4B 투스트림 블록 디퓨전 모델입니다. 에이전트 작업과 **의사결정 작업**을 함께 학습했습니다(`decision_head.pt` 포인터 헤드). Apache-2.0. | [`inference/zoro-1/`](inference/zoro-1/): `--mode self-spec`(기본) / `causal` / `decide` |
 | [![Zoro](https://img.shields.io/badge/%F0%9F%A4%97-trillionlabs%2FZoro-yellow)](https://huggingface.co/trillionlabs/Zoro) | Qwen3.5-4B 기반의 4B 블록 디퓨전 모델로, 하이브리드 어텐션을 사용합니다(이전 이름 `Trida2.0-4B`). 자기회귀 생성 기능을 유지해 무손실 self-speculative 디코딩을 지원합니다. Apache-2.0 라이선스로 배포됩니다. | [`inference/zoro-1/mlx/`](inference/zoro-1/mlx/) (Apple Silicon), [`inference/zoro-1/vllm/`](inference/zoro-1/vllm/) |
 
 [`benchmark/`](benchmark/)의 에이전트 평가 도구는 아직 이전 모델인
@@ -180,7 +180,7 @@ fused CE 등 전체 옵션은 `python train.py --help`에서 확인할 수 있�
 
 nanoGPT처럼 작고 읽기 쉬운 서빙 스택을 모델별로 `inference/<model>/` 아래에 구성합니다.
 [`inference/zoro-1/`](inference/zoro-1/)은 [**`trillionlabs/Zoro-1`**](https://huggingface.co/trillionlabs/Zoro-1)을 서빙합니다
-(접근 권한을 요청한 뒤 `hf auth login`으로 인증해야 합니다).
+(Hugging Face에 공개되어 있어 로그인 없이 받을 수 있습니다).
 
 ```bash
 python inference/zoro-1/serve.py                  --port 30000   # 기본값: self-spec (디퓨전 초안 -> AR 검증, b15_g8)
