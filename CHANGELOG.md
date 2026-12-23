@@ -373,6 +373,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     into `|` until the loop guard, the step is retried once with the gate relaxed. Saving to the knowledge
     graph now routes to the memory tools.
 - `inference/zoro-1/mlx`: tool calls written without the `<tool_call>` wrapper (bare `<function=…>` blocks after a first wrapped call) are now parsed instead of dropped. A stray `</tool_call>` no longer shows up in the reply.
+- `benchmark/gravityocr/score.py`: a Markdown table row of `-` cells (no value) is kept as data instead of being
+  dropped as a separator. Predictions that are HTML tables, which GravityOCR writes, score as before.
 - Metrics snapshots are labelled with the ISO week in KST. The weekly run moved to Monday 07:17 KST
   (#54), which is still Sunday in UTC, so labelling by the UTC date named the first post-change run
   2026-W44 again and its PR (#71) would have overwritten the reviewed W44 snapshot. Every existing
