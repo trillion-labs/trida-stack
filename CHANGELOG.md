@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `CONTRIBUTING.md`: the push guard is for clones of the internal repository only. Contributors who followed the old
+  text could not push to their own fork.
 - Documented a known issue: with CUDA graphs, about 1 self-spec reply in 25–40 decodes into runs of token 0
   (`!!!!`) or comes back empty. Turning graphs off (`CUDA_GRAPH=0`) avoids it, but τ² telecom then fell from 0.939
   to 0.693 in an A/B run (BFCL unchanged), so the suite keeps them on. Which path is faulty is still open.
@@ -58,6 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Commenting `/take` on a `good first issue` assigns it to you (`tools/claim_issue.py`): one person per issue, one
+  such issue per person.
 - `tau2_split_score.py` also prints the task-weighted τ² score (tasks passed over all tasks) next to the official
   plain mean of the domain scores.
 - `benchmark/agentic/`: `run_suite.sh` runs BFCL v4 non-live, Ko-AgentBench L1–L7, FunctionChat-Bench and

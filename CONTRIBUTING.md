@@ -29,15 +29,23 @@ benchmark wrappers) is Apache-2.0 and contributions there are unrestricted.
 
 ---
 
-## First: enable the push guard
+## Claiming a good first issue
 
-This clone talks to the **internal** repository. The public mirror is published
-deliberately, never by pushing from here — and a stale `origin` left over from the
-repository rename would publish internal work. Turn the guard on once per clone:
+Comment `/take` on an open [good first issue](https://github.com/trillion-labs/trida-stack/contribute)
+and it is assigned to you. It is one person per issue and one good first issue per person,
+so that everyone gets a turn. If you can no longer work on it, say so on the issue.
+
+## Maintainers only: the push guard
+
+**Working from a fork or a clone of the public repository? Skip this section.** The guard
+would block pushes to your fork.
+
+In a clone of the **internal** repository, a stale `origin` left over from the repository
+rename would publish internal work. Turn the guard on once per internal clone:
 
 ```bash
-git config core.hooksPath .githooks
 git remote -v   # should say trida-stack-internal
+git config core.hooksPath .githooks
 ```
 
 `.githooks/pre-push` then refuses any push to a remote that is not
