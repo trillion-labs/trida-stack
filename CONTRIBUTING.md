@@ -78,7 +78,7 @@ source .venv/bin/activate
 
 # 3. The same CPU packages CI installs, plus the lint tools
 pip install "$(grep -oE '^torch==[0-9.]+' requirements.txt)" --index-url https://download.pytorch.org/whl/cpu
-pip install "$(grep -oE '^transformers==[0-9.]+' requirements.txt)" pillow fastapi httpx pyyaml pytest ruff==0.9.10 pre-commit
+pip install "$(grep -oE '^transformers==[0-9.]+' requirements.txt)" pillow fastapi httpx pyyaml pytest pytest-cov==7.1.0 coverage==7.18.0 ruff==0.9.10 pre-commit
 pip install -e . --no-deps
 
 # 4. Check it works
@@ -149,6 +149,24 @@ pytest -q          # no paths: reads `testpaths` from pyproject.toml, same as CI
 Pass no paths. pytest ignores `testpaths` whenever paths are given on the command
 line, so a test listed in `pyproject.toml` but missing from your command (or from
 CI's) is registered and never run.
+
+CI also measures line coverage across `train/`, `inference/` and `tools/`, counting
+unimported source files as uncovered and excluding test files, test fixtures and fetched
+noncommercial kernels. The CPU-only suite cannot exercise every GPU/backend path;
+the aggregate minimum is a regression guard, not a claim of full-stack test coverage.
+Run the same measurement locally (including the minimum enforced in `pyproject.toml`):
+
+```bash
+pytest -q --cov --cov-report=term --cov-report=xml:coverage.xml
+for package in train inference tools; do
+  printf '%s/: ' "$package"
+  coverage report --include="$package/*" --fail-under=0 --format=total
+done
+```
+
+CI uploads the XML report as the `cpu-coverage` artifact; it includes file and line
+details for identifying gaps. Raise the minimum deliberately after adding coverage,
+rather than lowering it to silence unexpected regressions.
 
 - `inference/zoro-1/test_smoke.py` — offline wiring checks (mode registry, command
   construction, config keys); stdlib only.

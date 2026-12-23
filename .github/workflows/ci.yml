@@ -49,7 +49,7 @@ jobs:
           # The version requirements.txt pins, so a new torch release can't break unrelated PRs
           # (2.16 dropped the TCPStore backend a GravityOCR test covers).
           pip install "$(grep -oE '^torch==[0-9.]+' requirements.txt)" --index-url https://download.pytorch.org/whl/cpu
-          pip install pytest
+          pip install pytest pytest-cov==7.1.0 coverage==7.18.0
           # train/test_stream_pack.py reaches train.data.text_sft_data, whose module-level
           # import chain ends at `transformers` (via train.models.block_diffusion). It is CPU-only
           # and pulls no model, but it is not in the default install because requirements.txt
@@ -66,7 +66,20 @@ jobs:
         # No paths here on purpose: pytest ignores `testpaths` whenever paths are passed on
         # the command line, so a test added to pyproject.toml but not to this list would be
         # registered and never run. `pyproject.toml` is the single list.
-        run: pytest -q
+        run: pytest -q --cov --cov-report=term --cov-report=xml:coverage.xml
+      - name: Coverage by source tree
+        if: always() && hashFiles('coverage.xml') != ''
+        run: |
+          for package in train inference tools; do
+            percent=$(coverage report --include="$package/*" --fail-under=0 --format=total)
+            echo "$package/: $percent%"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        if: always() && hashFiles('coverage.xml') != ''
+        with:
+          name: cpu-coverage
+          path: coverage.xml
+          if-no-files-found: error
 
   demos:
     name: Demo tests (demo/zoro-1)

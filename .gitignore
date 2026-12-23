@@ -12,6 +12,10 @@ venv/
 .uv-cache/
 .ruff_cache/
 .pytest_cache/
+.coverage
+.coverage.*
+/coverage.xml
+/htmlcov/
 .hf_cache/
 .DS_Store
 **/.DS_Store

@@ -145,3 +145,39 @@ def test_decision_head_save_hf_round_trip(tmp_path, monkeypatch):
     restored.decision_head.load_state_dict(saved_head["head"], strict=True)
     for key, value in restored.decision_head.state_dict().items():
         torch.testing.assert_close(value, expected[key], rtol=0, atol=0)
+
+
+def test_decision_optimizer_separates_backbone_and_head(tmp_path):
+    from transformers.models.qwen3_5.configuration_qwen3_5 import Qwen3_5TextConfig
+    from transformers.models.qwen3_5.modeling_qwen3_5 import Qwen3_5ForCausalLM
+
+    from train.cli import build_parser
+    from train.models.hybrid import HFBlockDiffusionHybrid
+    from train.optimizer import apply_optimizer_step, build_optimizer
+
+    path = save_tiny(tmp_path, Qwen3_5TextConfig(num_hidden_layers=4, **SMALL), Qwen3_5ForCausalLM)
+    model = HFBlockDiffusionHybrid(path, dtype=torch.float32, bd_size=4, ar_only=True,
+                                   require_kernels=False, attn_impl="eager", decision_head_dim=8)
+    names = {id(p): name for name, p in model.named_parameters() if p.requires_grad}
+    args = build_parser().parse_args([])
+    args.decision_data = "synthetic"
+    args.lr, args.warmup, args.max_steps = 0.001, 2, 10
+    args.decision_head_lr_scale = 5
+    optim = build_optimizer(args, model)
+
+    backbone, head = optim.param_groups
+    backbone_names = {names[id(p)] for p in backbone["params"]}
+    head_names = {names[id(p)] for p in head["params"]}
+    assert head_names == {name for name in names.values() if name.startswith("jev_head.")}
+    assert backbone_names == set(names.values()) - head_names
+    assert backbone_names and head_names
+    assert len(backbone["params"]) + len(head["params"]) == len(names)
+
+    for p in model.parameters():
+        if p.requires_grad:
+            p.grad = torch.ones_like(p)
+    lr, _ = apply_optimizer_step(model, optim, 0, args)
+    assert lr == pytest.approx(0.0005)
+    assert backbone["lr"] == pytest.approx(lr)
+    assert head["lr"] == pytest.approx(5 * lr)
+    assert all(p.grad is None for p in model.parameters())
