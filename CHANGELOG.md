@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The training/eval stack pins transformers 5.10.1 (was `>=4.57,<5`). 4.x cannot load Qwen3.5, the trainer's default
+  model; 5.13 and later break the trainer, so the pin is exact, and CI now installs it instead of the newest release.
+  This also moves `huggingface_hub` to 1.x. To run Trida-7B-Preview (`trust_remote_code`), use the benchmark serving
+  venv, which keeps transformers 4.57.1. Fixes PYSEC-2026-2289, PYSEC-2026-3929 and PYSEC-2026-4174 for this stack.
 - **Breaking** for remote clients: `inference/zoro-1/vllm/serve_diffusion.sh` listens on `127.0.0.1` instead of every
   interface. To serve other machines, set `SERVE_HOST=<address>` and `API_KEY` (clients send
   `Authorization: Bearer <key>`), or use an SSH tunnel; a non-loopback `SERVE_HOST` without a key exits 2. The key

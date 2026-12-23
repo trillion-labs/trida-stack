@@ -84,8 +84,9 @@ Two overrides, in both directions:
   outweighed by a good fit.
 - **A component may be 조건부 at any score** when we carry a version constraint, an
   unresolved upstream issue, or a dependency on someone else's work landing first.
-  `transformers` scores 84 and is conditional, because our checkpoints do not load
-  under 5.x. The score measures the component; the condition describes our situation.
+  `transformers` scores 84 and is conditional, because the trainer
+  works only up to 5.12. The score measures the component; the condition describes
+  our situation.
 
 ## Using this template
 

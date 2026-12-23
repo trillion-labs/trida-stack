@@ -8,7 +8,7 @@
 수정포함,HybridDiffusion sglang backend,6ca547a,PolyForm-NC-1.0.0,inference/zoro-1/sglang/,https://github.com/yuchen-zhu-zyc/HybridDiffusion,build-time fetch,research team,2026-10-01,양호,상위 SGLang은 Apache-2.0. two_stream_diffusion.patch 14개 파일.
 수정포함,HybridDiffusion block_causal_readout,6ca547a,PolyForm-NC-1.0.0,inference/zoro-1/vllm/vllm_native_diffusion/,https://github.com/yuchen-zhu-zyc/HybridDiffusion,build-time fetch,research team,2026-10-01,양호,저장소에 미포함. KERNELS.md 레시피.
 외부유입,torch,2.11.0,BSD-3-Clause,전체,https://github.com/pytorch/pytorch,pip,research team,2026-10-01,조치중,PYSEC-2025-194 — exceptions.md 참조.
-외부유입,transformers,">=4.57,<5",Apache-2.0,train/ inference/,https://github.com/huggingface/transformers,pip,research team,2026-10-01,수정보류+사유,PYSEC-2026-2289/3929/4174 — 5.x 핀 제약. exceptions.md 참조. 4174는 2026-10-30 별도 항목으로 분리 (이전에는 PYSEC-2025-217 별칭으로 잘못 매칭).
+외부유입,transformers,5.10.1,Apache-2.0,train/ inference/,https://github.com/huggingface/transformers,pip,research team,2026-10-01,수정,PYSEC-2026-2289/3929/4174는 5.10.1에서 해당 없음. GHSA-p9cj-vqc4-6qf6은 exceptions.md 참조. benchmark/ 서빙 venv는 4.57.1 유지 (영향 있음). 4174는 2026-10-30 별도 항목으로 분리 (이전에는 PYSEC-2025-217 별칭으로 잘못 매칭).
 외부유입,datasets,">=5.0.1",Apache-2.0,inference/ eval,https://github.com/huggingface/datasets,pip,research team,2026-10-13,수정,GHSA-379c-qx7v-6h59 (경로 순회) 때문에 하한 설정. 미고정일 때 2.14.4로 해석되던 것을 PR #26에서 상향.
 외부유입,huggingface_hub,unpinned,Apache-2.0,모델 다운로드,https://github.com/huggingface/huggingface_hub,pip,research team,2026-10-01,양호,버전 미고정.
 외부유입,accelerate,unpinned,Apache-2.0,train/,https://github.com/huggingface/accelerate,pip,research team,2026-10-01,양호,버전 미고정.
