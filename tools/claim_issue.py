@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Assign a good first issue to whoever comments `/take` on it.
+"""Assign a good first issue or a help wanted issue to whoever comments `/take` on it.
 
 One person per issue, and one good first issue per person. The second rule counts
 closed issues too, and issues closed by the person's merged pull requests, because
 anyone can open one without `/take`. These are for first contributions, so a newcomer
 should not find them all taken by the same few people. A maintainer can still assign
 anyone by hand.
+
+Help wanted issues are for people who come back: any number over time, but one open issue
+at a time, so nobody holds several. An issue with both labels follows the first rule.
 
 The issue is read again from the API instead of trusting the event, because two
 people can comment before the first run finishes.
@@ -26,6 +29,7 @@ import urllib.request
 
 API = "https://api.github.com"
 LABEL = "good first issue"
+HELP_WANTED = "help wanted"
 # GitHub links a pull request to the issues it closes only in GraphQL, not in REST.
 CLOSED_BY_MERGED_PRS = """
 query($q: String!) {
@@ -61,21 +65,30 @@ def finished(repo: str, login: str) -> list[int]:
 def claim(repo: str, number: int, login: str) -> str | None:
     """Assign the issue if the rules allow it. Returns the reply to post, or None to stay quiet."""
     issue = gh(f"/repos/{repo}/issues/{number}")
-    if issue["state"] != "open" or LABEL not in [label["name"] for label in issue["labels"]]:
+    labels = [label["name"] for label in issue["labels"]]
+    if issue["state"] != "open" or not {LABEL, HELP_WANTED} & set(labels):
         return None
+    first = LABEL in labels
+    help_wanted = f"https://github.com/{repo}/issues?q=is%3Aopen+label%3A%22help+wanted%22+no%3Aassignee"
 
     assignees = [a["login"].lower() for a in issue["assignees"]]
     if login.lower() in assignees:
         return None
     if assignees:
-        return (f"Hi @{login}, this one is already taken. Please pick another from the "
-                f"[open good first issues](https://github.com/{repo}/contribute).")
+        return f"Hi @{login}, this one is already taken. Please pick another from the " + (
+            f"[open good first issues](https://github.com/{repo}/contribute)." if first else
+            f"[open help wanted issues]({help_wanted}).")
 
-    held = gh(f"/repos/{repo}/issues", {"assignee": login, "labels": LABEL, "state": "all"})
-    held = [i["number"] for i in held if "pull_request" not in i] or finished(repo, login)
-    if held:
+    held = gh(f"/repos/{repo}/issues",
+              {"assignee": login, "labels": LABEL, "state": "all"} if first else {"assignee": login, "state": "open"})
+    held = [i["number"] for i in held if "pull_request" not in i]
+    if held and not first:
+        return (f"Hi @{login}, you are still assigned to #{held[0]}. Please finish it first, or say there that "
+                "you can't continue, and then take this one.")
+    if first and (held := held or finished(repo, login)):
         return (f"Hi @{login}, you already took #{held[0]}, and good first issues are one per person so "
-                "that everyone gets a turn. To work on something else, ask a maintainer here.")
+                "that everyone gets a turn. To keep contributing, pick any open "
+                f"[help wanted issue]({help_wanted}), or ask a maintainer here.")
 
     # GitHub ignores a login it cannot assign and still answers 201, so check who is on the issue now.
     after = gh(f"/repos/{repo}/issues/{number}/assignees", body={"assignees": [login]})

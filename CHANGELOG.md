@@ -110,6 +110,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `docs/oss/intake/0023-korean-mcp-servers.md`.
 - Commenting `/take` on a `good first issue` assigns it to you (`tools/claim_issue.py`): one person per issue, one
   such issue per person. An issue closed by the person's merged pull request counts, with or without `/take`.
+  It also works on `help wanted` issues, with no limit over time but one open issue at a time.
 - `tau2_split_score.py` also prints the task-weighted τ² score (tasks passed over all tasks) next to the official
   plain mean of the domain scores.
 - `benchmark/agentic/`: `run_suite.sh` runs BFCL v4 non-live, Ko-AgentBench L1–L7, FunctionChat-Bench and
