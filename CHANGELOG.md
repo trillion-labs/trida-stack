@@ -32,6 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   can distinguish direct fallback from completed, possibly trimmed reasoning.
 - Causal `reasoning: true` computes direct answers first for fallback, adding a
   direct pass and the `direct`, `escalated`, `threshold` and `usage` response fields.
+- **Breaking** for remote clients: `inference/zoro-1/vllm/serve_diffusion.sh` listens on `127.0.0.1` instead of every
+  interface. To serve other machines, set `SERVE_HOST=<address>` and `API_KEY` (clients send
+  `Authorization: Bearer <key>`), or use an SSH tunnel; a non-loopback `SERVE_HOST` without a key exits 2. The key
+  covers vLLM's `/v1` routes, not all of them (`inference/zoro-1/vllm/README.md`, Network access).
 - `CONTRIBUTING.md`: a quick setup without a GPU, from a fork, with the packages CI installs. The GravityOCR
   `setup.sh` tests skip on bash older than 4 (macOS) instead of failing; Linux CI still runs them.
 - `CONTRIBUTING.md`: the push guard is for clones of the internal repository only. Contributors who followed the old
