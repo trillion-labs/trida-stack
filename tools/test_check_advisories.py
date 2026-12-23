@@ -27,6 +27,7 @@ def test_alias_exception_covers_same_advisory(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["check_advisories", "--pip-audit", str(audit)])
     assert gate.main() == 0
 
+
 def _pip_audit(tmp_path, payload):
     audit = tmp_path / "audit.json"
     audit.write_text(json.dumps(payload))
