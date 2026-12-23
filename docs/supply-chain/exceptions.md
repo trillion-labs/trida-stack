@@ -706,11 +706,12 @@ finding into a decision that comes back around.
   status: not_affected
   reason: >-
     HIGH. Structured output combined with speculative decoding can crash the engine on vLLM's V1
-    model runner. serve_diffusion.sh's self-spec and diffusion modes use --diffusion-config, which
-    runs on the V2 runner only; its causal mode and the decision server use no speculation.
+    model runner. serve_diffusion.sh's self-spec and diffusion modes run on the V2 runner, which
+    vLLM selects for diffusion models; its causal mode and the decision server use no speculation.
   evidence: >-
-    vLLM 0.27.0 config/vllm.py rejects a diffusion config on the V1 runner. Neither
-    serve_diffusion.sh nor vllm_decide_engine.py sets a speculative configuration.
+    vLLM 0.27.0 config/vllm.py use_v2_model_runner returns True for a diffusion model unless
+    VLLM_USE_V2_MODEL_RUNNER overrides it, and serve_diffusion.sh does not set that variable.
+    Neither serve_diffusion.sh nor vllm_decide_engine.py sets a speculative configuration.
   follow_up: shares the vLLM upgrade above; this one needs 0.34.0 or later
   approver: usik-luke-trl
   expires: 2027-06-30
