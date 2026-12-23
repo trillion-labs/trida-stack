@@ -89,7 +89,10 @@ def parse_tool_calls(text: str, tools=None) -> tuple[str, list]:
     order = []                                   # (position, call), so wrapped and bare calls keep their order
     for m in re.finditer(r"<tool_call>\s*(.*?)\s*(?:</tool_call>|$)", text, re.DOTALL):
         block = m.group(1)
-        obj = _loads_balanced(block)
+        # What the block starts with decides the format, since either can quote the other: an XML <parameter> can
+        # hold a JSON object with a "name" key (a chart series, say), and a JSON argument can hold the text
+        # <function=...> (a page being saved to a file), which must stay text and not become a call
+        obj = _loads_balanced(block) if block.startswith("{") or not _BARE_FN.search(block) else None
         if isinstance(obj, dict) and "name" in obj:
             args = obj.get("arguments", obj.get("parameters", {}))
             if isinstance(args, str):

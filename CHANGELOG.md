@@ -101,6 +101,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Zoro-1 Chat: a starter set of Korean MCP servers (Settings → Korean MCP, off until switched on) and a chart tool.
+  The spell checker and the document reader ask before every call. Records:
+  `docs/oss/intake/0023-korean-mcp-servers.md`.
 - Commenting `/take` on a `good first issue` assigns it to you (`tools/claim_issue.py`): one person per issue, one
   such issue per person. An issue closed by the person's merged pull request counts, with or without `/take`.
 - `tau2_split_score.py` also prints the task-weighted τ² score (tasks passed over all tasks) next to the official

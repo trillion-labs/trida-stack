@@ -21,3 +21,10 @@
 0020,TeX Live (install-tl),>=2022.06,외부유입,LPPL 외,78,채택,CDM용 pdflatex를 외부 프로그램으로 실행; EVAL_HOME에 설치,2026-11-16,2027-05-16,intake/0016-gravityocr-eval.md
 0021,GravityOCR Mac engine (inference/gravityocr/mac/ocr),Gravity 0.3.4,직접개발,Apache-2.0 (Trillion Labs 기여; 원 저장소 라이선스 파일 없음),85,조건부 채택,maintainer 서명 대기 (PR #109); 원본과 바이트 동일 유지 (VENDORED.sha256),2026-11-16,2027-05-16,intake/0021-gravityocr-mac-engine.md
 0022,GravityOCR Mac engine env (inference/gravityocr/mac/requirements-lock.txt),17 packages (mlx 0.32.2 · mlx-vlm 0.7.0 · coremltools 9.0 · pillow 13.0.0 외),외부유입,MIT · BSD · Apache-2.0 · MIT-CMU · PSF-2.0 · MPL-2.0 AND MIT (tqdm) · WTFPL (pyaml),85,조건부 채택,별도 venv · 수정 없이 설치 · PyPI 휠 · 해시 고정; tqdm·pyaml 무수정 의존성; CI pip-audit,2026-11-16,2027-05-16,intake/0021-gravityocr-mac-engine.md
+0023,@winterjung/mcp-korean-spell,1.0.1,외부유입,Apache-2.0,61,조건부 채택,호출마다 확인 (텍스트가 네이버로 전송됨); 비공식 경로 — 네이버가 막거나 이의를 제기하면 제거; 의존성 권고 미해결,2026-12-23,2027-06-23,intake/0023-korean-mcp-servers.md
+0024,kordoc,4.24.80,외부유입,MIT,83,채택,호출마다 확인 (경로로 파일을 엶),2026-12-23,2027-06-23,intake/0023-korean-mcp-servers.md
+0025,korean-law-mcp,4.15.23,외부유입,MIT,76,조건부 채택,기본 꺼짐; 버전 고정; 사용자 본인 키,2026-12-23,2027-06-23,intake/0023-korean-mcp-servers.md
+0026,data-go-mcp.nts-business-verification,0.2.0,외부유입,Apache-2.0,68,조건부 채택,기본 꺼짐; 버전·의존성 날짜 고정; 사용자 본인 키,2026-12-23,2027-06-23,intake/0023-korean-mcp-servers.md
+0027,korea_weather,d8d6030,외부유입,라이선스 파일 없음 (README에 자유 배포·수정 허용 명시),60,조건부 채택,README 문구에 근거; 재배포하지 않음,2026-12-23,2027-06-23,intake/0023-korean-mcp-servers.md
+0028,mcp-server-kakao-map,0.3.2,외부유입,MIT,70,조건부 채택,기본 꺼짐; 버전 고정; 사용자 본인 키,2026-12-23,2027-06-23,intake/0023-korean-mcp-servers.md
+0029,korea-stock-mcp,1.4.1,외부유입,ISC,70,조건부 채택,KRX Open API 키는 비상업 용도만; 의존성 권고 미해결,2026-12-23,2027-06-23,intake/0023-korean-mcp-servers.md

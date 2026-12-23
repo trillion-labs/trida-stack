@@ -116,6 +116,13 @@ Two-stream Gated-DeltaNet / block-diffusion Triton kernels
 Referenced, NOT bundled (installed separately)
 ================================================================================
 
+Korean MCP servers for Zoro-1 Chat (inference/zoro-1/mlx/app/) — fetched by npx or uv
+on the user's Mac when switched on (docs/oss/intake/0023-korean-mcp-servers.md):
+  @winterjung/mcp-korean-spell (Apache-2.0), kordoc (MIT), korean-law-mcp (MIT),
+  data-go-mcp.nts-business-verification (Apache-2.0), mcp-server-kakao-map (MIT),
+  korea-stock-mcp (ISC), and korea_weather (no licence file; its README allows free
+  distribution and modification).
+
 GravityOCR serving (inference/gravityocr/) — installed into its own environment
   SGLang v0.5.10 (Apache-2.0), cloned from https://github.com/sgl-project/sglang at
   the commit above and patched at install time; FlashInfer (Apache-2.0,
