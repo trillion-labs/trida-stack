@@ -14,6 +14,7 @@ from train.data.text_sft_data import (
     _image_refs,
     _stream_first_fit,
     build_sample_multiturn,
+    image_pad_id,
     mrope_position_ids,
 )
 
@@ -56,6 +57,24 @@ def test_mrope_matches_hf_get_rope_index():
 def test_text_only_positions_are_plain_arange():
     pos = mrope_position_ids(torch.arange(10), None, IMG)
     assert torch.equal(pos, torch.arange(10).expand(3, -1))
+
+
+@pytest.mark.parametrize("vocab, expected", [({"<|image_pad|>": IMG}, IMG), ({"text": 1}, None)])
+def test_image_pad_id_caches_vocab_lookup(vocab, expected):
+    class FakeTokenizer:
+        vocab_calls = 0
+
+        def get_vocab(self):
+            self.vocab_calls += 1
+            return vocab
+
+        def convert_tokens_to_ids(self, token):
+            return vocab.get(token, 0)  # Unknown tokens map to a fallback id.
+
+    tokenizer = FakeTokenizer()
+    assert image_pad_id(tokenizer) == expected
+    assert image_pad_id(tokenizer) == expected
+    assert tokenizer.vocab_calls == 1
 
 
 def test_expand_image_pads():
