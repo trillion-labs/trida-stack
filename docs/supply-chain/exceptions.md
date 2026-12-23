@@ -665,4 +665,68 @@ finding into a decision that comes back around.
   follow_up: shares the vLLM upgrade above
   approver: usik-luke-trl
   expires: 2027-06-30
+
+- id: CVE-2026-151506
+  aliases: [GHSA-5452-92wg-73vv]
+  component: vllm
+  status: affected
+  reason: >-
+    MEDIUM. A crafted invalid request makes the path-redaction regex in vLLM's error handler
+    backtrack and stalls the API worker. Affects 0.26.0 up to 0.34.0, so serve_diffusion.sh
+    (`vllm serve`, 0.27.x) is exposed. The decision server is not: its HTTP routes and error
+    handling are this repository's own.
+  mitigation: Same as CVE-2026-130686; run serve_diffusion.sh only on a trusted network.
+  evidence: >-
+    vLLM 0.27.0 calls sanitize_message() from entrypoints/serve/utils/server_utils.py and
+    error_response.py. serve_decide.py builds its own FastAPI application.
+  follow_up: shares the vLLM upgrade above; this one needs 0.34.0 or later
+  approver: usik-luke-trl
+  expires: 2027-01-31
+
+- id: CVE-2026-149677
+  aliases: [GHSA-pfp4-fr22-mqm5]
+  component: vllm
+  status: affected
+  reason: >-
+    MEDIUM. Requests for GPU-decoded video can take two to three times the GPU memory vLLM
+    accounts for. Affects 0.25.0 up to 0.35.0. serve_diffusion.sh (0.27.x) leaves vLLM's default
+    decoder (opencv, on the CPU) in place, but we have not ruled out that a request can select
+    the GPU decoder, so it is recorded as affected. The decision server accepts images only.
+  mitigation: Same as CVE-2026-130686; run serve_diffusion.sh only on a trusted network.
+  evidence: >-
+    VLLM_VIDEO_LOADER_BACKEND defaults to "opencv" in vLLM 0.27.0 (envs.py) and serve_diffusion.sh
+    does not set it. decide_request.py decodes images only.
+  follow_up: shares the vLLM upgrade above; this one needs 0.35.0 or later
+  approver: usik-luke-trl
+  expires: 2027-01-31
+
+- id: CVE-2026-151508
+  aliases: [GHSA-jmwm-4rp3-4jq2]
+  component: vllm
+  status: not_affected
+  reason: >-
+    HIGH. Structured output combined with speculative decoding can crash the engine on vLLM's V1
+    model runner. serve_diffusion.sh's self-spec and diffusion modes use --diffusion-config, which
+    runs on the V2 runner only; its causal mode and the decision server use no speculation.
+  evidence: >-
+    vLLM 0.27.0 config/vllm.py rejects a diffusion config on the V1 runner. Neither
+    serve_diffusion.sh nor vllm_decide_engine.py sets a speculative configuration.
+  follow_up: shares the vLLM upgrade above; this one needs 0.34.0 or later
+  approver: usik-luke-trl
+  expires: 2027-06-30
+
+- id: CVE-2026-145037
+  aliases: [GHSA-ghj5-7hx8-v4wp]
+  component: vllm
+  status: not_affected
+  reason: >-
+    vLLM's own /v1/systemone endpoint accepts untrusted chat templates through
+    chat_template_kwargs. Affects 0.32.0 up to 0.34.0, so not serve_diffusion.sh (0.27.x). The
+    decision server (0.32.0) serves this repository's /v1/systemone, not vLLM's.
+  evidence: >-
+    serve_decide.py registers its own route and reads only enable_thinking from
+    chat_template_kwargs; vllm_decide_engine.py uses AsyncLLM without vLLM's API server.
+  follow_up: shares the vLLM upgrade above; this one needs 0.34.0 or later
+  approver: usik-luke-trl
+  expires: 2027-06-30
 ```
