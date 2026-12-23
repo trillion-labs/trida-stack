@@ -355,9 +355,10 @@ def to_answer(q, p):
 # ---- System One envelope (POST /v1/systemone, shared by SGLang and MLX) ---------------------------
 # TypeSafe's System One API 0.2.0: the body is {"state", "model", "questions"} with the question shapes above, and the
 # response is {"model", "answers", "usage": {"input_tokens", "output_tokens"}}. Unknown top-level keys are ignored, as
-# the published schema allows. Our extensions, read when present: `images` (at most one, a base64 string, a data URL,
-# or {"url": ...} as SGLang's /v1/systemone takes it), `min_image_pixels` / `max_image_pixels`, `reasoning`,
-# `max_reasoning_tokens` and `temperature`, plus whatever extra keys a server names in `extensions`.
+# the published schema allows, except `image`: ignoring that would decide on the text alone. Our extensions, read when
+# present: `images` (at most one, a base64 string, a data URL, or {"url": ...} as SGLang's /v1/systemone takes it),
+# `min_image_pixels` / `max_image_pixels`, `reasoning`, `max_reasoning_tokens` and `temperature`, plus whatever extra
+# keys a server names in `extensions`.
 
 SYSTEMONE_EXTENSIONS = ("reasoning", "max_reasoning_tokens", "temperature")
 
@@ -373,6 +374,8 @@ def systemone_request(body, extensions=(), auto_reasoning=False, *, reasoning_to
     if not isinstance(body["model"], str) or not body["model"].strip():
         raise RequestError("'model' must be a non-empty string")
     request = {k: body[k] for k in ("state", "questions", "min_image_pixels", "max_image_pixels") if k in body}
+    if body.get("image") is not None:
+        raise RequestError("use 'images': [...] for the image, not 'image'")
     images = body.get("images") or []
     if not isinstance(images, list):
         raise RequestError("'images' must be a list")
