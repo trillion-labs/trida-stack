@@ -87,6 +87,15 @@ Apache-2.0.
 | MLX | on-device backend (`inference/zoro-1/mlx/`) | [ml-explore/mlx](https://github.com/ml-explore/mlx) | **MIT** |
 | mlx-lm | Qwen3.5 model + kernels for `inference/zoro-1/mlx/` | [ml-explore/mlx-lm](https://github.com/ml-explore/mlx-lm) | **MIT** |
 
+### Test tooling (development and CI only)
+
+| Component | Role | Upstream | License |
+|---|---|---|---|
+| pytest-cov | pytest coverage plugin | [pytest-dev/pytest-cov](https://github.com/pytest-dev/pytest-cov) | **MIT** |
+| coverage.py | line coverage measurement and reporting | [coveragepy/coveragepy](https://github.com/coveragepy/coveragepy) | **Apache-2.0** |
+
+Neither is bundled or required to train or serve a model.
+
 ## 3. Benchmark harnesses (invoked from `benchmark/`, not bundled)
 
 `benchmark/` holds **first-party wrapper scripts** (register/run drivers, handlers,

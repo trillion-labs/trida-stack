@@ -22,7 +22,7 @@ classifiers = [
 dynamic = ["dependencies"]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff", "pre-commit"]
+dev = ["pytest", "pytest-cov==7.1.0", "coverage==7.18.0", "ruff", "pre-commit"]
 eval = ["lm-eval>=0.4.8"]
 
 [project.urls]
@@ -88,3 +88,27 @@ select = ["E9", "F63", "F7", "F82"]
 [tool.ruff.lint.per-file-ignores]
 "train/tools/**" = ["F821"]
 "inference/zoro-1/vllm/tools/**" = ["F821"]
+
+[tool.coverage.run]
+# Count unimported code too, including the namespace-style inference and tools trees.
+source = ["train", "inference", "tools"]
+# Keep absolute data paths during measurement: subprocess tests change working directories.
+# The XML reporter still writes file paths relative to their source tree.
+# Some CPU tests run Python CLIs in subprocesses.
+patch = ["subprocess"]
+omit = [
+  "*/test_*.py",
+  "*/tests/*",
+  "*/fixtures/*",
+  # These kernels are obtained by fetch recipes, not part of the repository.
+  "train/block_gated_delta_rule/*",
+  "*/block_causal_readout.py",
+]
+
+[tool.coverage.report]
+include_namespace_packages = true
+show_missing = true
+precision = 2
+# Initial CPU baseline: approximately 22.8% of all source lines, including GPU-only code.
+# Round down to leave room for Python/platform differences without hiding large regressions.
+fail_under = 22

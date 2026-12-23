@@ -148,6 +148,10 @@ benchmark/ (EleutherAI lm-evaluation-harness, BFCL, tau2-bench, FunctionChat,
 KoAgentBench, SWE-bench, Terminal-Bench) are dependencies, not redistributed here.
 See COMPLIANCE.md for the full inventory and licenses.
 
+Test tooling — installed separately for development and CI, not redistributed:
+  pytest-cov (MIT, https://github.com/pytest-dev/pytest-cov)
+  coverage.py (Apache-2.0, https://github.com/coveragepy/coveragepy)
+
 WorkflowEvals — TypeSafe AI
   https://github.com/typesafe-ai/WorkflowEvals
   Apache License 2.0; pinned 0ac3b8ad845429f0d8e064ecfb2430a47c5a25cb.
