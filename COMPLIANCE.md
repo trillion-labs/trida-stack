@@ -53,18 +53,22 @@ The two-stream Gated-DeltaNet + block-diffusion Triton kernels are **not vendore
 in this repo. They are fetched/patched from upstream at setup time and are
 **PolyForm Noncommercial 1.0.0 — a noncommercial license, not permissive.**
 
-| Component | Recipe | Upstream | License |
+| Component | Recipe | Upstream | License (upstream code and patched result) |
 |---|---|---|---|
 | Training kernels | `train/block_gated_delta_rule/` (`fetch_kernels.sh` + `trillion_mods.patch`) | [yuchen-zhu-zyc/HybridDiffusion](https://github.com/yuchen-zhu-zyc/HybridDiffusion) @ `6ca547a` | **PolyForm-NC 1.0.0** |
-| sglang two-stream backend | `inference/zoro-1/sglang/two_stream_diffusion.patch` + `self_spec_eval_fixes.patch` (`build_backend.sh` applies both) | same upstream @ `6ca547a` | **PolyForm-NC 1.0.0** |
+| sglang two-stream backend | `inference/zoro-1/sglang/two_stream_diffusion.patch` + `self_spec_eval_fixes.patch` + `unclosed_reasoning.patch` (`build_backend.sh` applies all three) | same upstream @ `6ca547a` | **PolyForm-NC 1.0.0** |
 | vLLM diffusion readout | `inference/zoro-1/vllm/vllm_native_diffusion/KERNELS.md` | sglang `block_gdn` backend (above) | **PolyForm-NC 1.0.0** |
 
-Trillion Labs' patches/modifications against these kernels are derivative works and
-are likewise PolyForm-NC. **The two-stream training and diffusion-serving paths are
-therefore noncommercial-only.** The repo's own Apache-2.0 code (data/eval/serving
-glue, the HF/AR model code, benchmark wrappers) does not itself redistribute this
-noncommercial code. The GravityOCR recipe in `inference/gravityocr/` does not use these
-kernels at all: it builds on upstream SGLang (§1, §2), which is Apache-2.0.
+The changes Trillion Labs makes in its patch files against this upstream (the added
+lines, in files such as `trillion_mods.patch` and `two_stream_diffusion.patch`) are
+licensed Apache-2.0, like our other contributions. The upstream lines a patch quotes, as
+context or as removals, are not ours and stay under their upstream licence. Applying a
+patch produces a modified copy of the PolyForm-NC upstream, and that patched result stays
+under PolyForm-NC 1.0.0. **The two-stream training and diffusion-serving paths are
+therefore noncommercial-only.** Apart from those quoted lines, the repo does not
+redistribute this noncommercial code. The GravityOCR recipe in `inference/gravityocr/`
+does not use these kernels at all: it builds on upstream SGLang (§1, §2), which is
+Apache-2.0.
 
 ## 2. Runtime dependencies (installed separately)
 

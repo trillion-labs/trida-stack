@@ -31,9 +31,10 @@ Two-stream Gated-DeltaNet / ShortConv Triton kernels
   SGLang (Apache-2.0).
   License: PolyForm Noncommercial License 1.0.0 — noncommercial use only.
            https://polyformproject.org/licenses/noncommercial/1.0.0
-  Bundled: train/block_gated_delta_rule/ — vendored; see the folder-local
-           LICENSE.HybridDiffusion and VENDORED.md.
-  Derived: inference/zoro-1/vllm/vllm_native_diffusion/block_causal_readout.py and the
+  Fetched: train/block_gated_delta_rule/ — not vendored; fetch_kernels.sh downloads the
+           kernels. See the folder-local LICENSE.HybridDiffusion and VENDORED.md.
+  Derived: inference/zoro-1/vllm/vllm_native_diffusion/block_causal_readout.py (not in
+           this repository; its KERNELS.md says how to obtain it) and the
            block-causal readout in qwen3_5_diffusion.py are ports of the same
            upstream kernels (see their file headers).
   Note:    inference/zoro-1/sglang/ vendors nothing — it builds the backend from upstream
@@ -109,8 +110,10 @@ Two-stream Gated-DeltaNet / block-diffusion Triton kernels
                                                 build_backend.sh)
     - inference/zoro-1/vllm/vllm_native_diffusion/KERNELS.md
   These kernels are required to run the two-stream training and diffusion serving
-  paths, and Trillion Labs' patches against them are derivative works also bound by
-  PolyForm Noncommercial 1.0.0. Running those paths is noncommercial-only.
+  paths. The changes Trillion Labs makes in its patch files (the added lines) are
+  licensed Apache-2.0. The upstream lines the patches quote, as context or removals,
+  stay under their upstream licence, and the patched result remains under PolyForm
+  Noncommercial 1.0.0. Running those paths is noncommercial-only.
 
 ================================================================================
 Referenced, NOT bundled (installed separately)
