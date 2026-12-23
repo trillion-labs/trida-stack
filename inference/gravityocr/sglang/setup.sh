@@ -158,7 +158,8 @@ for f in "${new_files[@]}"; do
   if git -C "$SGLANG_SRC" ls-files --error-unmatch "$f" >/dev/null 2>&1; then
     die "$f is an upstream file; the new files must not overwrite one"
   fi
-  install -D -m 644 "$HERE/$f" "$SGLANG_SRC/$f"
+  mkdir -p "$(dirname "$SGLANG_SRC/$f")"
+  install -m 644 "$HERE/$f" "$SGLANG_SRC/$f"
   cmp -s "$HERE/$f" "$SGLANG_SRC/$f" || die "$SGLANG_SRC/$f differs from $HERE/$f after copying"
 done
 log "copied ${#new_files[@]} new files into $SGLANG_SRC/python"
