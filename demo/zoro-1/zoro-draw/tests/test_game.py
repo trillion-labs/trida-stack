@@ -329,6 +329,15 @@ def test_full_proverb_fits_in_a_decoy():
     assert clean_word(longest) == longest.lower()
 
 
+def test_clean_name():
+    from zoro_draw.game import clean_name
+    assert clean_name("  Ada   \t Lovelace ") == "Ada Lovelace"
+    assert clean_name("abcdefghijklmnopqrst") == "abcdefghijklmnop"   # cut to 16 characters
+    for empty in ("", "   ", None):
+        with pytest.raises(GameError):
+            clean_name(empty)
+
+
 def test_player_decoys_get_no_card_description():
     from zoro_draw.cards import PROVERBS
     from zoro_draw.game import card_glosses
