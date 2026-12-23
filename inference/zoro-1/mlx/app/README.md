@@ -184,9 +184,9 @@ of the prompt came from the cache.
   matplotlib code failed on missing packages, wrong APIs and bad indexing; filling in a few arrays it gets right.
 - **Korean MCP servers** (Settings → Korean MCP, off until switched on). A starter set from
   [awesome-mcp-korea](https://github.com/darjeeling/awesome-mcp-korea), run as stdio MCP servers (`MCPClient`):
-  표준국어대사전 (ko-stdict), 맞춤법 검사, HWP/HWPX/PDF documents (kordoc, asks before every call), 법령·판례
+  맞춤법 검사 (asks before every call: the text goes to Naver), HWP/HWPX/PDF documents (kordoc, asks before every call), 법령·판례
   (korean-law-mcp, 국가법령정보 OC), 사업자등록 상태조회 and 기상청 날씨 (공공데이터포털 keys), 카카오맵 장소·주소
-  (Kakao REST key), KOSPI/KOSDAQ and stock prices (our own two-tool server on pykrx; KRX data login) and DART
+  (Kakao REST key) and DART
   disclosures (OpenDART key). They need Node.js (`npx`) or `uv`.
   Each server's version is pinned, keys stay in the Keychain, and only a few tools per server reach the model; each server is a
   tool-router group, so its tools are offered only when a message needs them. They are third-party programs that

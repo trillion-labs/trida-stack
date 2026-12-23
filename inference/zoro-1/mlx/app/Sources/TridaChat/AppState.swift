@@ -910,11 +910,11 @@ final class AppState: ObservableObject {
                 }
                 if let hit = mcp.lookup(call.name) {     // a Korean MCP server's tool (KoreanMCP.swift)
                     let entry = hit.entry, tool = hit.tool
-                    if entry.ask {
+                    if let caption = entry.ask {
                         setRun(chatID, reply.id, call.id) { $0.status = .waitingForApproval }
                         let ok = await requestApproval(ApprovalRequest(
                             toolName: call.name, detail: "\(entry.name): \(tool)\n\n\(call.arguments)",
-                            caption: "Runs the \(entry.name) MCP server (third-party) on this Mac."))
+                            caption: caption))
                         if !ok {
                             setRun(chatID, reply.id, call.id) { $0.status = .denied; $0.result = "user denied" }
                             append(chatID, toolMessage(call, "user denied"))

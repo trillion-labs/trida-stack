@@ -6,7 +6,7 @@ import TridaChatCore
 /// Korean MCP servers for the agent (Settings → Korean MCP), a starter set picked from awesome-mcp-korea
 /// (https://github.com/darjeeling/awesome-mcp-korea). Each is third-party code that runs on this Mac with the user's
 /// permissions, so nothing starts until it is switched on. Each server's own version is pinned (for the uv servers their
-/// dependencies too, by date; npm and jsr dependencies are not). Only a few of each server's tools are offered to the
+/// dependencies too, by date; npm dependencies are not). Only a few of each server's tools are offered to the
 /// model (a 4B model reads every tool schema in its prompt).
 struct MCPCatalogEntry: Identifiable {
     struct Key {
@@ -30,9 +30,9 @@ struct MCPCatalogEntry: Identifiable {
     var tools: [String]? = nil
     /// What the tool router offers this group for (ToolRouter).
     let router: String
-    /// Ask before every call (tools that read files by path).
-    var ask = false
-    /// Seconds to wait for the first start: npx / uvx download the package, ko-stdict builds its dictionary.
+    /// Ask before every call, with this caption (tools that read files by path, or send the user's text away).
+    var ask: String? = nil
+    /// Seconds to wait for the first start: npx / uvx download the package.
     var startTimeout: Double = 180
     /// Appended to each of its tools' descriptions (what a small model gets wrong about the arguments).
     var hint: String? = nil
@@ -62,27 +62,21 @@ struct MCPCatalogEntry: Identifiable {
 
     static let all: [MCPCatalogEntry] = [
         MCPCatalogEntry(
-            id: "dict", name: "표준국어대사전",
-            summary: "Looks up Korean words in the Standard Korean Dictionary, offline. No key. The first start downloads the dictionary and builds a local database, which takes a few minutes.",
-            repo: "https://github.com/dahlia/ko-stdict-mcp",
-            // the package root (mod.ts) is the library and exits at once; ./main is the stdio server
-            command: "npx -y deno@2.9.6 run -A jsr:@hongminhee/ko-stdict-mcp@0.2.0/main", needs: "npx",
-            tools: ["search_entries", "get_entry"],
-            router: "the meaning, spelling, hanja or usage of a Korean word (표준국어대사전)", startTimeout: 900),
-        MCPCatalogEntry(
             id: "spell", name: "맞춤법 검사",
-            summary: "Corrects Korean spelling, spacing and grammar (uses Naver's spell checker). No key.",
+            summary: "Corrects Korean spelling, spacing and grammar with Naver's online spell checker. No key. Asks before every call, since the text is sent to Naver.",
             repo: "https://github.com/winterjung/mcp-korean-spell",
             command: "npx -y @winterjung/mcp-korean-spell@1.0.1", needs: "npx",
             tools: ["fix_korean_spell"],
-            router: "checking or correcting Korean spelling, spacing or grammar (맞춤법)"),
+            router: "checking or correcting Korean spelling, spacing or grammar (맞춤법)",
+            ask: "Sends this text to Naver's spell checker over the internet, through a third-party MCP server."),
         MCPCatalogEntry(
             id: "doc", name: "한글·PDF 문서 (kordoc)",
             summary: "Reads HWP, HWPX, PDF, XLSX and DOCX files as Markdown, extracts tables and compares two documents. No key. Asks before every call, since it opens files by path.",
             repo: "https://github.com/chrisryugj/kordoc",
             command: "npx -y -p kordoc@4.24.80 kordoc-mcp", needs: "npx",
             tools: ["parse_document", "parse_table", "compare_documents"],
-            router: "reading or comparing a Korean document file (HWP, HWPX, PDF, XLSX, DOCX)", ask: true),
+            router: "reading or comparing a Korean document file (HWP, HWPX, PDF, XLSX, DOCX)",
+            ask: "Runs the kordoc MCP server (third-party) on this Mac, which opens the file."),
         MCPCatalogEntry(
             id: "law", name: "법령·판례 (국가법령정보)",
             summary: "Searches Korean laws, ordinances, administrative rules and court decisions through the 국가법령정보 Open API.",
@@ -119,16 +113,8 @@ struct MCPCatalogEntry: Identifiable {
             tools: ["kakao_local_search_keyword", "kakao_local_search_address", "kakao_local_geo_coord2address"],
             router: "finding a place, an address or a location's coordinates in Korea (카카오맵)"),
         MCPCatalogEntry(
-            id: "krx", name: "코스피·주가 (KRX)",
-            summary: "KOSPI / KOSDAQ index levels and stock prices by company name, daily, from KRX through pykrx. Our own two-tool server (KRXServerScript.swift): pykrx-mcp has no index tool and wants tickers. KRX's data service needs a free login.",
-            repo: "https://github.com/sharebook-kr/pykrx",
-            command: "uv run --no-project --exclude-newer 2026-11-15 --with 'mcp==1.30.0' --with 'pykrx==1.2.9' python {krx_server}", needs: "uv",
-            keys: [Key(env: "KRX_ID", label: "KRX 정보데이터시스템 ID", signup: "https://data.krx.co.kr"),
-                   Key(env: "KRX_PW", label: "KRX 정보데이터시스템 비밀번호", signup: "https://data.krx.co.kr")],
-            router: "the KOSPI or KOSDAQ index, or a Korean stock's price (코스피, 코스닥, 주가)"),
-        MCPCatalogEntry(
             id: "dart", name: "공시·재무제표 (DART)",
-            summary: "Company disclosures and financial statements from OpenDART, plus KRX prices.",
+            summary: "Company disclosures and financial statements from OpenDART. With a KRX Open API key, also KRX prices; KRX's terms allow that key for non-commercial use only.",
             repo: "https://github.com/jjlabsio/korea-stock-mcp",
             command: "npx -y korea-stock-mcp@1.4.1", needs: "npx",
             keys: [Key(env: "DART_API_KEY", label: "OpenDART 인증키", signup: "https://opendart.fss.or.kr/uss/umt/EgovMberInsertView.do"),
@@ -211,21 +197,6 @@ final class MCPHub: ObservableObject {
             let v = key(entry, k)
             if !v.isEmpty { env[k.env] = v }
         }
-        var command = entry.command
-        if command.contains("{krx_server}") {   // our own server: write the script out first
-            let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("Zoro-1 Chat/mcp", isDirectory: true)
-            let file = dir.appendingPathComponent("krx_server.py")
-            do {
-                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                try KRXServerScript.source.write(to: file, atomically: true, encoding: .utf8)
-            } catch {
-                status[id] = .failed("Could not write \(file.path): \(error.localizedDescription)")
-                return
-            }
-            let quoted = "'" + file.path.replacingOccurrences(of: "'", with: "'\\''") + "'"
-            command = command.replacingOccurrences(of: "{krx_server}", with: quoted)
-        }
         let keys = Array(env.values)
         secrets[id] = keys
         let client = MCPClient(onExit: { [weak self] in Task { @MainActor in self?.exited(id) } })
@@ -233,7 +204,7 @@ final class MCPHub: ObservableObject {
         status[id] = .starting
         tasks[id] = Task { [weak self] in
             do {
-                try client.start(command: command, environment: env,
+                try client.start(command: entry.command, environment: env,
                                  cwd: FileManager.default.homeDirectoryForCurrentUser)
                 _ = try await client.initialize(timeout: entry.startTimeout)
                 let all = try await client.listTools()
