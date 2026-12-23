@@ -119,7 +119,8 @@ fp32 noise — `train/tools/decision_parity_*.py`).
 - **Data:** kev's training sets (`decision-v7` train, `night2/dates_unknowable`, `round15/joint`); `--decision_max_state`
   (default 7,552), `--decision_max_tokens` per micro-batch, `--decision_p_none_pair` (0.25).
 - **Output:** each checkpoint also gets `jev_head.pt`; `train/tools/export_decision_checkpoint.py` writes kev's full-weight
-  layout so `kev.benchmark --run` / `kev.serve --run` score and serve it.
+  layout so `kev.benchmark --run` / `kev.serve --run` score and serve it. The export requires uniformly BF16 or FP32
+  floating text weights; mixed floating dtypes and unsupported dtypes (including FP16) are rejected before writing the output.
 
 ## Flags that matter
 

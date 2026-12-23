@@ -180,3 +180,51 @@ def test_train_encoder_matches_inference_encoder():
             want = inf.encode_rows(tok, inf.materialize(req), **inf.training_context(max_state))
             got = encode_rows(tok, materialize(req), **training_context(max_state))
             assert got == [{k: v for k, v in r.items() if k != "qtype"} for r in want]
+
+
+@pytest.mark.parametrize("mode,probabilities", [
+    ("none_correct", (1.0, 0.0, 0.0)),
+    ("none_wrong", (0.0, 1.0, 0.0)),
+    ("distractor", (0.0, 0.0, 1.0)),
+])
+def test_augment_choice_branches(mode, probabilities):
+    from train.data.decision import DISTRACTORS, NONE_OPTIONS
+
+    original = REQ["questions"]["team"]
+    out = augment(REQ, random.Random(7), *probabilities)
+    result = out["questions"]["team"]
+    keys, old_keys = set(result["criteria"]), set(original["criteria"])
+    added = keys - old_keys
+    assert len(added) == 1
+    if mode == "none_correct":
+        assert old_keys - keys == {original["label"]}
+        assert result["label"] in added
+    else:
+        assert old_keys <= keys
+        assert result["label"] == original["label"]
+    assert added <= (DISTRACTORS.keys() if mode == "distractor" else {k for k, _ in NONE_OPTIONS})
+    assert out["questions"]["urgent"] == REQ["questions"]["urgent"]
+    assert out["questions"]["mood"] == REQ["questions"]["mood"]
+    assert original["label"] in original["criteria"]
+
+
+def test_augment_soft_targets_preserves_option_set():
+    q = dict(REQ["questions"]["team"], target={"billing": 0.6, "tech": 0.3, "sales": 0.1})
+    req = {"state": REQ["state"], "questions": {"team": q}}
+    result = augment(req, random.Random(0), p_none=1.0)["questions"]["team"]
+    assert result["criteria"] == q["criteria"]
+    assert result["target"] == q["target"] and result["label"] == q["label"]
+
+
+def test_encode_rows_truncates_state_and_rejects_overflow():
+    from train.data.decision import ContextOverflow
+
+    tok = CharTok()
+    rec = materialize(dict(REQ, state="abcdefghij"))
+    row = encode_rows(tok, rec, max_state=5, max_branch=1024)[0]
+    assert row["ids"][:5] == [1000, *map(ord, "abcd")]
+    assert row["ids"][5] == 1001  # question delimiter immediately after truncated state
+    single = {"state": rec["state"], "questions": rec["questions"][:1]}
+    assert encode_rows(tok, single, max_state=5, max_branch=len(row["ids"])) == [row]
+    with pytest.raises(ContextOverflow, match="branch too long"):
+        encode_rows(tok, single, max_state=5, max_branch=len(row["ids"]) - 1)
