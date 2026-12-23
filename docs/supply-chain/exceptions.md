@@ -625,12 +625,14 @@ finding into a decision that comes back around.
     is exposed. The decision server (0.32.0) is not: it uses vLLM's engine behind this repository's
     own HTTP routes, which do not include those endpoints.
   mitigation: >-
-    serve_diffusion.sh sets neither a host nor an API key, so vLLM listens on every interface. Run
-    it only on a trusted network or behind a firewall that admits trusted clients.
+    serve_diffusion.sh listens on 127.0.0.1. Its API_KEY covers these two endpoints but not
+    /invocations and /tokenize, which fetch the media in chat messages the same way and stay open:
+    with another SERVE_HOST, run it only on a trusted network.
   evidence: >-
-    serve_diffusion.sh passes no --host and no --api-key. serve_decide.py registers only /health,
-    /v1/models, /v1/systemone, /v1/decide and /v1/chat/completions; vllm_decide_engine.py builds
-    AsyncLLM directly.
+    serve_diffusion.sh passes --host and hands the key over as VLLM_API_KEY; vLLM 0.27.0's
+    AuthenticationMiddleware guards /v1, not /invocations or /tokenize.
+    serve_decide.py registers only /health, /v1/models, /v1/systemone, /v1/decide and
+    /v1/chat/completions; vllm_decide_engine.py builds AsyncLLM directly.
   follow_up: >-
     Move the decision lock to vLLM 0.33.0 or later after H100 revalidation, and port the diffusion
     plugin past 0.27.
@@ -681,7 +683,9 @@ finding into a decision that comes back around.
     backtrack and stalls the API worker. Affects 0.26.0 up to 0.34.0, so serve_diffusion.sh
     (`vllm serve`, 0.27.x) is exposed. The decision server is not: its HTTP routes and error
     handling are this repository's own.
-  mitigation: Same as CVE-2026-130686; run serve_diffusion.sh only on a trusted network.
+  mitigation: >-
+    serve_diffusion.sh listens on 127.0.0.1. Its API_KEY does not cover this one, since vLLM leaves
+    /invocations and /tokenize open: with another SERVE_HOST, run it only on a trusted network.
   evidence: >-
     vLLM 0.27.0 calls sanitize_message() from entrypoints/serve/utils/server_utils.py and
     error_response.py. serve_decide.py builds its own FastAPI application.
@@ -698,7 +702,9 @@ finding into a decision that comes back around.
     accounts for. Affects 0.25.0 up to 0.35.0. serve_diffusion.sh (0.27.x) leaves vLLM's default
     decoder (opencv, on the CPU) in place, but we have not ruled out that a request can select
     the GPU decoder, so it is recorded as affected. The decision server accepts images only.
-  mitigation: Same as CVE-2026-130686; run serve_diffusion.sh only on a trusted network.
+  mitigation: >-
+    serve_diffusion.sh listens on 127.0.0.1. Its API_KEY does not cover this one, since vLLM leaves
+    /invocations open: with another SERVE_HOST, run it only on a trusted network.
   evidence: >-
     VLLM_VIDEO_LOADER_BACKEND defaults to "opencv" in vLLM 0.27.0 (envs.py) and serve_diffusion.sh
     does not set it. decide_request.py decodes images only.

@@ -235,7 +235,7 @@ MAX_NUM_SEQS=8 bash vllm/serve_diffusion.sh               # batched self-spec (P
 MODE=causal bash vllm/serve_diffusion.sh                  # AR reference; CKPT=<hf-id-or-local-path> for another checkpoint
 ```
 
-Runs self-spec as an out-of-tree plugin (arch `Qwen3_5ForBlockDiffusion`): FULL cuda graphs for a single stream, PIECEWISE for batched serving, lossless in both. See [`vllm/README.md`](vllm/README.md) for env knobs and status.
+Runs self-spec as an out-of-tree plugin (arch `Qwen3_5ForBlockDiffusion`): FULL cuda graphs for a single stream, PIECEWISE for batched serving, lossless in both. It listens on `127.0.0.1`; `SERVE_HOST` with an `API_KEY` opens it to the network. See [`vllm/README.md`](vllm/README.md) for env knobs, network access and status.
 
 ## Install & environment
 

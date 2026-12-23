@@ -48,6 +48,7 @@ testpaths = [
   "inference/zoro-1/test_decide_cpu.py",
   "inference/zoro-1/test_vllm_decide_cpu.py",
   "inference/zoro-1/vllm/vllm_native_diffusion/test_two_stream_cpu.py",
+  "inference/zoro-1/vllm/test_serve_diffusion_launcher.py",
   "inference/gravityocr/test_gravityocr_patch.py",
   "inference/gravityocr/test_gravityocr_launcher.py",
   "inference/gravityocr/test_gravityocr_request.py",
