@@ -14,6 +14,7 @@ import argparse
 import ast
 import datetime as _dt
 import json
+import math
 import operator
 import os
 import subprocess
@@ -105,8 +106,19 @@ class Tools:
             return f"error: {type(e).__name__}: {e}"
 
 
+_MAX_POWER_BITS = 1_000_000  # still worked out in well under a second
+
+
+def _pow(base, exponent):
+    # Limits the size of the result: ((9**999)**999)**999 hangs too, with no large exponent in it.
+    if (isinstance(base, int) and isinstance(exponent, int) and abs(base) > 1
+            and exponent > _MAX_POWER_BITS / math.log2(abs(base))):
+        raise ValueError("power too large to work out")
+    return operator.pow(base, exponent)
+
+
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
-        ast.Pow: operator.pow, ast.Mod: operator.mod, ast.FloorDiv: operator.floordiv, ast.USub: operator.neg}
+        ast.Pow: _pow, ast.Mod: operator.mod, ast.FloorDiv: operator.floordiv, ast.USub: operator.neg}
 
 
 def _safe_eval(expr):
