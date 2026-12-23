@@ -456,7 +456,29 @@ def test_chat_sampling_values():
     for bad in ({"temperature": "hot"}, {"top_k": 2.5}, {"max_tokens": True}):
         r = client.post("/v1/chat/completions", json={**MSG, **bad})
         assert r.status_code == 400 and next(iter(bad)) in r.text
+    r = client.post(
+        "/v1/chat/completions",
+        content='{"messages": [{"role": "user", "content": "hi"}], "max_tokens": Infinity}',
+        headers={"content-type": "application/json"},
+    )
+    assert r.status_code == 400 and "max_tokens" in r.text
     assert client.post("/v1/chat/completions", json={"messages": []}).status_code == 400
+
+
+@pytest.mark.parametrize("bad", [float("inf"), float("-inf"), float("nan"), 10**400])
+@pytest.mark.parametrize("cast", [int, float])
+def test_num_rejects_non_finite_values(bad, cast):
+    from fastapi import HTTPException
+    from serve_decide import _num
+    with pytest.raises(HTTPException) as exc:
+        _num({"max_tokens": bad}, "max_tokens", 1, cast)
+    assert exc.value.status_code == 400
+
+
+def test_num_accepts_whole_float_as_int():
+    from serve_decide import _num
+    got = _num({"max_tokens": 3.0}, "max_tokens", 1, int)
+    assert got == 3 and type(got) is int
 
 
 def test_mlx_copy_of_the_request_contract_is_identical():
