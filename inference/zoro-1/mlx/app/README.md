@@ -188,7 +188,7 @@ of the prompt came from the cache.
   (korean-law-mcp, 국가법령정보 OC), 사업자등록 상태조회 and 기상청 날씨 (공공데이터포털 keys), 카카오맵 장소·주소
   (Kakao REST key), KOSPI/KOSDAQ and stock prices (our own two-tool server on pykrx; KRX data login) and DART
   disclosures (OpenDART key). They need Node.js (`npx`) or `uv`.
-  Versions are pinned, keys stay in the Keychain, and only a few tools per server reach the model; each server is a
+  Each server's version is pinned, keys stay in the Keychain, and only a few tools per server reach the model; each server is a
   tool-router group, so its tools are offered only when a message needs them. They are third-party programs that
   run with your permissions and network access: read their code before switching them on.
 - **Knowledge graph** (Settings → *Learn from chats automatically*, on by default). Zoro-1 learns

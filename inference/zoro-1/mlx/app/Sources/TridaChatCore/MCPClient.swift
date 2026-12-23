@@ -44,8 +44,10 @@ public final class MCPClient: @unchecked Sendable {
     private var nextID = 1
     private var buffer = Data()
     private var errTail = ""
+    private let onExit: (@Sendable () -> Void)?
 
-    public init() {}
+    /// `onExit` runs (on a background thread) when the process ends, whether it crashed or was stopped.
+    public init(onExit: (@Sendable () -> Void)? = nil) { self.onExit = onExit }
 
     public var isRunning: Bool { lock.withLock { process?.isRunning ?? false } }
     /// The last few KB the server wrote on stderr (its own log; shown when it fails).
@@ -80,7 +82,10 @@ public final class MCPClient: @unchecked Sendable {
                 if self.errTail.count > 6000 { self.errTail = String(self.errTail.suffix(4000)) }
             }
         }
-        p.terminationHandler = { [weak self] _ in self?.failAll(MCPError.exited(self?.lastErrorLine ?? "")) }
+        p.terminationHandler = { [weak self] _ in
+            self?.failAll(MCPError.exited(self?.lastErrorLine ?? ""))
+            self?.onExit?()
+        }
         try p.run()
         lock.withLock {
             process = p
@@ -169,17 +174,43 @@ public final class MCPClient: @unchecked Sendable {
             if !Task.isCancelled { self?.fail(id, MCPError.timeout(method)) }
         }
         defer { timer.cancel() }
-        return try await withCheckedThrowingContinuation { cont in
-            let handle: FileHandle? = lock.withLock {
-                pending[id] = cont
-                return stdin
+        // Stop in the chat cancels the task: give up on the answer at once instead of waiting for the timeout
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { cont in
+                let handle: FileHandle? = lock.withLock {
+                    pending[id] = cont
+                    return stdin
+                }
+                do {
+                    if Task.isCancelled { throw CancellationError() }   // cancelled before `pending` was set
+                    guard let handle else { throw MCPError.notRunning }
+                    try handle.write(contentsOf: line)
+                } catch {
+                    fail(id, error)
+                }
             }
-            do {
-                guard let handle else { throw MCPError.notRunning }
-                try handle.write(contentsOf: line)
-            } catch {
-                fail(id, error)
+        } onCancel: {
+            fail(id, CancellationError())
+        }
+    }
+
+    /// `text` with every secret replaced by "***". Servers put the request URL, key included, in their HTTP errors,
+    /// so a key is also matched as it looks in a URL. Values under 8 characters are left: too likely to be words.
+    public static func redact(_ text: String, secrets: [String]) -> String {
+        let unreserved = CharacterSet(charactersIn:
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        let withSlash = unreserved.union(CharacterSet(charactersIn: "/"))
+        var forms = Set<String>()
+        for s in secrets where s.count >= 8 {
+            for v in [s, s.removingPercentEncoding ?? s] {     // data.go.kr also hands out keys already URL-encoded
+                forms.insert(v)
+                for allowed in [unreserved, withSlash] {
+                    if let e = v.addingPercentEncoding(withAllowedCharacters: allowed) { forms.insert(e) }
+                }
             }
+        }
+        return forms.sorted { $0.count > $1.count }.reduce(text) {
+            $0.replacingOccurrences(of: $1, with: "***", options: .caseInsensitive)
         }
     }
 

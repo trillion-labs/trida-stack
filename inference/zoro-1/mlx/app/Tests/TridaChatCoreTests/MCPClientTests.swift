@@ -65,4 +65,40 @@ for line in sys.stdin:
         }
         XCTAssertFalse(client.isRunning)
     }
+
+    func testCancelledCallReturnsAtOnce() async throws {
+        let client = MCPClient()
+        try client.start(command: "/bin/cat > /dev/null", environment: [:], cwd: FileManager.default.temporaryDirectory)
+        defer { client.stop() }
+        let started = Date()
+        let call = Task { _ = try await client.callTool("never_answers", arguments: [:], timeout: 20) }
+        try await Task.sleep(nanoseconds: 200_000_000)
+        call.cancel()
+        do {
+            try await call.value
+            XCTFail("a cancelled call must fail")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(error)")
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5)
+    }
+
+    func testOnExitRunsWhenTheServerEnds() async throws {
+        let ended = expectation(description: "onExit")
+        let client = MCPClient(onExit: { ended.fulfill() })
+        try client.start(command: "/usr/bin/true", environment: [:], cwd: FileManager.default.temporaryDirectory)
+        await fulfillment(of: [ended], timeout: 10)
+        XCTAssertFalse(client.isRunning)
+    }
+
+    func testRedactsKeysAsWrittenAndAsTheyLookInAURL() {
+        let key = "abc+DEF/123==", inURL = "abc%2BDEF%2F123%3D%3D"
+        for secret in [key, inURL] {     // data.go.kr gives out both forms
+            for shown in [key, inURL, "abc%2bDEF%2f123%3d%3d", "abc%2BDEF/123%3D%3D"] {
+                XCTAssertEqual(MCPClient.redact("500 for url '?serviceKey=\(shown)&nx=1'", secrets: [secret]),
+                               "500 for url '?serviceKey=***&nx=1'")
+            }
+        }
+        XCTAssertEqual(MCPClient.redact("seoul weather", secrets: ["seoul", ""]), "seoul weather")
+    }
 }

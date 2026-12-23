@@ -81,9 +81,11 @@ def _ticker(name_or_ticker: str):
     if q.isdigit() and len(q) == 6:
         return q, stock.get_market_ticker_name(q)
     if not _names:
+        names = {}      # kept only once both markets have loaded: half a list would hide the other's stocks for good
         for market in ("KOSPI", "KOSDAQ"):
             for t in stock.get_market_ticker_list(market=market):
-                _names[stock.get_market_ticker_name(t)] = t
+                names[stock.get_market_ticker_name(t)] = t
+        _names.update(names)
     if q in _names:
         return _names[q], q
     hits = [n for n in _names if q.replace(" ", "").lower() in n.replace(" ", "").lower()]

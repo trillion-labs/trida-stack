@@ -5,8 +5,9 @@ import TridaChatCore
 
 /// Korean MCP servers for the agent (Settings → Korean MCP), a starter set picked from awesome-mcp-korea
 /// (https://github.com/darjeeling/awesome-mcp-korea). Each is third-party code that runs on this Mac with the user's
-/// permissions, so nothing starts until it is switched on; versions are pinned, and only a few of each server's tools
-/// are offered to the model (a 4B model reads every tool schema in its prompt).
+/// permissions, so nothing starts until it is switched on. Each server's own version is pinned (for the uv servers their
+/// dependencies too, by date; npm and jsr dependencies are not). Only a few of each server's tools are offered to the
+/// model (a 4B model reads every tool schema in its prompt).
 struct MCPCatalogEntry: Identifiable {
     struct Key {
         let env: String
@@ -65,7 +66,7 @@ struct MCPCatalogEntry: Identifiable {
             summary: "Looks up Korean words in the Standard Korean Dictionary, offline. No key. The first start downloads the dictionary and builds a local database, which takes a few minutes.",
             repo: "https://github.com/dahlia/ko-stdict-mcp",
             // the package root (mod.ts) is the library and exits at once; ./main is the stdio server
-            command: "npx -y deno@2 run -A jsr:@hongminhee/ko-stdict-mcp@0.2.0/main", needs: "npx",
+            command: "npx -y deno@2.9.6 run -A jsr:@hongminhee/ko-stdict-mcp@0.2.0/main", needs: "npx",
             tools: ["search_entries", "get_entry"],
             router: "the meaning, spelling, hanja or usage of a Korean word (표준국어대사전)", startTimeout: 900),
         MCPCatalogEntry(
@@ -94,7 +95,7 @@ struct MCPCatalogEntry: Identifiable {
             id: "biz", name: "사업자등록 상태조회 (국세청)",
             summary: "Checks whether a Korean business registration number is valid and active (data.go.kr).",
             repo: "https://github.com/Koomook/data-go-mcp-servers",
-            command: "uvx --with 'mcp<2' data-go-mcp.nts-business-verification==0.2.0", needs: "uv",
+            command: "uvx --exclude-newer 2026-11-15 --with 'mcp==1.30.0' data-go-mcp.nts-business-verification==0.2.0", needs: "uv",
             keys: [Key(env: "API_KEY", label: "공공데이터포털 인증키 (국세청 사업자등록정보 진위확인 및 상태조회 서비스)", signup: "https://www.data.go.kr/data/15081808/openapi.do")],
             tools: ["check_business_status", "validate_business"],
             router: "whether a Korean business registration number (사업자등록번호) is valid or active"),
@@ -102,7 +103,7 @@ struct MCPCatalogEntry: Identifiable {
             id: "weather", name: "날씨 (기상청 단기예보)",
             summary: "Current weather and short-term forecasts from the Korea Meteorological Administration, by coordinates (Kakao Map can find them).",
             repo: "https://github.com/ohhan777/korea_weather",
-            command: "uv run --no-project --with 'git+https://github.com/ohhan777/korea_weather@d8d6030f4d050b8378188ac0266f6179ddb4d3f9' --with 'mcp<2' python -m korea_weather",
+            command: "uv run --no-project --python '>=3.12' --exclude-newer 2026-11-15 --with 'git+https://github.com/ohhan777/korea_weather@d8d6030f4d050b8378188ac0266f6179ddb4d3f9' --with 'mcp==1.30.0' python -m korea_weather",
             needs: "uv",
             keys: [Key(env: "KOREA_WEATHER_API_KEY", label: "공공데이터포털 인증키 (기상청 단기예보 조회서비스)", signup: "https://www.data.go.kr/data/15084084/openapi.do")],
             router: "the current weather or a weather forecast in Korea (기상청)",
@@ -112,16 +113,16 @@ struct MCPCatalogEntry: Identifiable {
         MCPCatalogEntry(
             id: "kakao", name: "카카오맵 장소·주소",
             summary: "Finds places, addresses and coordinates in Korea with the Kakao Local API.",
-            repo: "https://github.com/cgoinglove/mcp-server-kakao-map",
+            repo: "https://github.com/bong-u/mcp-server-kakao-map",
             command: "npx -y mcp-server-kakao-map@0.3.2", needs: "npx",
-            keys: [Key(env: "KAKAO_API_KEY", label: "카카오 REST API 키", signup: "https://developers.kakao.com/console/app")],
+            keys: [Key(env: "KAKAO_REST_API_KEY", label: "카카오 REST API 키", signup: "https://developers.kakao.com/console/app")],
             tools: ["kakao_local_search_keyword", "kakao_local_search_address", "kakao_local_geo_coord2address"],
             router: "finding a place, an address or a location's coordinates in Korea (카카오맵)"),
         MCPCatalogEntry(
             id: "krx", name: "코스피·주가 (KRX)",
             summary: "KOSPI / KOSDAQ index levels and stock prices by company name, daily, from KRX through pykrx. Our own two-tool server (KRXServerScript.swift): pykrx-mcp has no index tool and wants tickers. KRX's data service needs a free login.",
             repo: "https://github.com/sharebook-kr/pykrx",
-            command: "uv run --no-project --with 'mcp<2' --with 'pykrx==1.2.9' python {krx_server}", needs: "uv",
+            command: "uv run --no-project --exclude-newer 2026-11-15 --with 'mcp==1.30.0' --with 'pykrx==1.2.9' python {krx_server}", needs: "uv",
             keys: [Key(env: "KRX_ID", label: "KRX 정보데이터시스템 ID", signup: "https://data.krx.co.kr"),
                    Key(env: "KRX_PW", label: "KRX 정보데이터시스템 비밀번호", signup: "https://data.krx.co.kr")],
             router: "the KOSPI or KOSDAQ index, or a Korean stock's price (코스피, 코스닥, 주가)"),
@@ -149,14 +150,16 @@ enum MCPKeychain {
         return String(data: d, encoding: .utf8)
     }
 
-    static func set(_ account: String, _ value: String) {
+    /// False if the Keychain refused (locked, or access denied): the value was not saved.
+    static func set(_ account: String, _ value: String) -> Bool {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                 kSecAttrAccount as String: account]
-        SecItemDelete(q as CFDictionary)
-        guard !value.isEmpty else { return }
+        let deleted = SecItemDelete(q as CFDictionary)
+        guard deleted == errSecSuccess || deleted == errSecItemNotFound else { return false }
+        guard !value.isEmpty else { return true }
         var add = q
         add[kSecValueData as String] = Data(value.utf8)
-        SecItemAdd(add as CFDictionary, nil)
+        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
 }
 
@@ -175,6 +178,7 @@ final class MCPHub: ObservableObject {
     private var clients: [String: MCPClient] = [:]
     private var tools: [String: [MCPClient.Tool]] = [:]
     private var tasks: [String: Task<Void, Never>] = [:]
+    private var secrets: [String: [String]] = [:]       // each running server's keys, kept out of its results
 
     static func entry(_ id: String) -> MCPCatalogEntry? { MCPCatalogEntry.all.first { $0.id == id } }
 
@@ -182,7 +186,7 @@ final class MCPHub: ObservableObject {
         MCPKeychain.get("\(entry.id).\(k.env)") ?? ""
     }
 
-    func setKey(_ entry: MCPCatalogEntry, _ k: MCPCatalogEntry.Key, _ value: String) {
+    func setKey(_ entry: MCPCatalogEntry, _ k: MCPCatalogEntry.Key, _ value: String) -> Bool {
         MCPKeychain.set("\(entry.id).\(k.env)", value.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
@@ -222,7 +226,9 @@ final class MCPHub: ObservableObject {
             let quoted = "'" + file.path.replacingOccurrences(of: "'", with: "'\\''") + "'"
             command = command.replacingOccurrences(of: "{krx_server}", with: quoted)
         }
-        let client = MCPClient()
+        let keys = Array(env.values)
+        secrets[id] = keys
+        let client = MCPClient(onExit: { [weak self] in Task { @MainActor in self?.exited(id) } })
         clients[id] = client
         status[id] = .starting
         tasks[id] = Task { [weak self] in
@@ -233,6 +239,7 @@ final class MCPHub: ObservableObject {
                 let all = try await client.listTools()
                 let offered = entry.tools.map { names in all.filter { names.contains($0.name) } } ?? all
                 guard !Task.isCancelled else { return }
+                guard client.isRunning else { throw MCPClient.MCPError.exited("") }
                 self?.tools[id] = offered
                 self?.status[id] = offered.isEmpty ? .failed("The server lists none of the expected tools.")
                     : .ready(offered.count)
@@ -246,10 +253,20 @@ final class MCPHub: ObservableObject {
                 } else if !tail.isEmpty {
                     msg += "\n" + tail
                 }
-                self?.status[id] = .failed(msg)
+                self?.status[id] = .failed(MCPClient.redact(msg, secrets: keys))
                 client.stop()
             }
         }
+    }
+
+    /// A server that was ready ended on its own: stop offering its tools, and show Retry. (One that ends while
+    /// starting is reported by `start`, and `stop` has already set the status.)
+    private func exited(_ id: String) {
+        guard case .ready = status[id], let client = clients[id], !client.isRunning else { return }
+        let tail = client.stderrTail.split(separator: "\n").suffix(3).joined(separator: "\n")
+        tools[id] = nil
+        status[id] = .failed(MCPClient.redact("The server stopped." + (tail.isEmpty ? "" : "\n" + tail),
+                                              secrets: secrets[id] ?? []))
     }
 
     func stop(_ id: String) {
@@ -258,6 +275,7 @@ final class MCPHub: ObservableObject {
         clients[id]?.stop()
         clients[id] = nil
         tools[id] = nil
+        secrets[id] = nil
         status[id] = .off
     }
 
@@ -315,17 +333,18 @@ final class MCPHub: ObservableObject {
         guard let client = clients[entry.id], client.isRunning else {
             return "error: the \(entry.name) server is not running"
         }
+        let keys = secrets[entry.id] ?? []
         var arguments = arguments
         var note: String? = nil
         if let fix = entry.fix { (arguments, note) = fix(arguments) }
         do {
             let r = try await client.callTool(tool, arguments: arguments, timeout: 120)
-            var text = r.text.isEmpty ? "(no result)" : r.text
+            var text = r.text.isEmpty ? "(no result)" : MCPClient.redact(r.text, secrets: keys)
             if let note { text = note + "\n" + text }
             if text.count > 8000 { text = String(text.prefix(8000)) + "\n… (cut at 8,000 characters)" }
             return r.isError ? "error: " + text : text
         } catch {
-            return "error: " + error.localizedDescription
+            return "error: " + MCPClient.redact(error.localizedDescription, secrets: keys)
         }
     }
 }
@@ -337,7 +356,7 @@ struct KoreanMCPTab: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Korean services for the agent, from awesome-mcp-korea. Each is a third-party program that runs on this Mac with your permissions and its own network access; it starts only when you switch it on. Versions are pinned. Needs Node.js (npx) or uv, as listed. Keys stay in your Keychain.")
+                Text("Korean services for the agent, from awesome-mcp-korea. Each is a third-party program that runs on this Mac with your permissions and its own network access; it starts only when you switch it on. Each server's version is pinned. Needs Node.js (npx) or uv, as listed. Keys stay in your Keychain.")
                     .font(.caption).foregroundStyle(.secondary)
                 ForEach(MCPCatalogEntry.all) { entry in
                     MCPEntryRow(entry: entry, hub: hub)
@@ -354,6 +373,7 @@ private struct MCPEntryRow: View {
     let entry: MCPCatalogEntry
     @ObservedObject var hub: MCPHub
     @State private var keys: [String: String] = [:]
+    @State private var saveFailed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -378,6 +398,9 @@ private struct MCPEntryRow: View {
                     Link("Get a key", destination: URL(string: k.signup)!).font(.caption)
                 }
             }
+            if saveFailed {
+                Text("Could not save the key in your Keychain.").font(.caption).foregroundStyle(.orange)
+            }
             if case let .failed(msg) = hub.status[entry.id] {
                 Text(msg).font(.caption).foregroundStyle(.orange).lineLimit(4).textSelection(.enabled)
             }
@@ -395,7 +418,8 @@ private struct MCPEntryRow: View {
     }
 
     private func save(_ k: MCPCatalogEntry.Key) {
-        hub.setKey(entry, k, keys[k.env] ?? hub.key(entry, k))
+        saveFailed = !hub.setKey(entry, k, keys[k.env] ?? hub.key(entry, k))
+        if saveFailed { return }     // the typed value stays in the field
         keys[k.env] = nil
         if hub.enabled.contains(entry.id) { hub.start(entry.id) }
     }
