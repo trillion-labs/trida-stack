@@ -172,7 +172,7 @@ export API_KEY="$(openssl rand -hex 32)"
 SERVE_HOST=0.0.0.0 bash inference/zoro-1/vllm/serve_diffusion.sh
 ```
 
-- Clients then send `Authorization: Bearer <key>`. `chat.py`, `eval.py`, `eval_ifeval.py` and the notebook send no
+- Clients then send `Authorization: Bearer <key>`. `chat.py`, `eval.py` and the notebook send no
   key, so use them against a server without one (through the tunnel if it is remote). An `API_KEY` or `VLLM_API_KEY`
   already exported in your shell also turns the check on; the script prints a note when a key is set.
 - The script passes the key to vLLM in the environment (`VLLM_API_KEY`), so it is in neither the process list nor
