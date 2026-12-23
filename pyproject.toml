@@ -69,6 +69,7 @@ testpaths = [
   "train/test_tiny_models.py",
   "train/test_decision.py",
   "train/test_training.py",
+  "train/test_checkpoint_export.py",
 ]
 
 [tool.ruff]

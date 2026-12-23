@@ -88,3 +88,60 @@ def test_dense_packed_documents_stay_isolated_with_flex_attention(tmp_path):
         assert torch.isfinite(loss[0] if isinstance(loss, tuple) else loss)
     assert not torch.allclose(hidden[0][:, :20], hidden[1][:, :20])
     assert torch.allclose(hidden[0][:, 20:40], hidden[1][:, 20:40], atol=1e-5)
+
+
+def test_decision_packed_rows_match_standalone_logits(tmp_path):
+    from transformers.models.qwen3_5.configuration_qwen3_5 import Qwen3_5TextConfig
+    from transformers.models.qwen3_5.modeling_qwen3_5 import Qwen3_5ForCausalLM
+
+    from train.data.decision import pack_decision
+    from train.models.hybrid import HFBlockDiffusionHybrid
+
+    path = save_tiny(tmp_path, Qwen3_5TextConfig(num_hidden_layers=4, **SMALL), Qwen3_5ForCausalLM)
+    model = HFBlockDiffusionHybrid(path, dtype=torch.float32, bd_size=4, ar_only=True,
+                                   require_kernels=False, attn_impl="eager", decision_head_dim=8).eval()
+    row_a = {"ids": [3, 4, 5, 6, 7, 8], "decide": 5, "opts": [2, 4], "label": 0}
+    row_b = {"ids": [9, 10, 11, 12, 13, 14, 15], "decide": 6, "opts": [3, 5], "label": 1}
+    captured = []
+    hook = model.decision_head.register_forward_hook(lambda _module, _args, out: captured.append(out.detach().clone()))
+    try:
+        with torch.no_grad():
+            for variants in ([[row_a]], [[row_b]], [[row_a, row_b]], [[row_b, row_a]]):
+                loss, _ = model.forward_decision(pack_decision(variants, model.tokenizer))
+                assert torch.isfinite(loss)
+    finally:
+        hook.remove()
+    a, b, ab, ba = captured
+    assert not torch.allclose(a, b)
+    torch.testing.assert_close(ab[:2], a, rtol=1e-5, atol=1e-6)
+    torch.testing.assert_close(ab[2:], b, rtol=1e-5, atol=1e-6)
+    torch.testing.assert_close(ba[:2], b, rtol=1e-5, atol=1e-6)
+    torch.testing.assert_close(ba[2:], a, rtol=1e-5, atol=1e-6)
+
+
+def test_decision_head_save_hf_round_trip(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from transformers.models.qwen3_5.configuration_qwen3_5 import Qwen3_5TextConfig
+    from transformers.models.qwen3_5.modeling_qwen3_5 import Qwen3_5ForCausalLM
+
+    from train import checkpoint
+    from train.models.hybrid import HFBlockDiffusionHybrid
+
+    path = save_tiny(tmp_path / "source", Qwen3_5TextConfig(num_hidden_layers=4, **SMALL), Qwen3_5ForCausalLM)
+    kwargs = dict(dtype=torch.float32, bd_size=4, ar_only=True, require_kernels=False,
+                  attn_impl="eager", decision_head_dim=8)
+    model = HFBlockDiffusionHybrid(path, **kwargs).eval()
+    expected = {k: v.detach().clone() for k, v in model.decision_head.state_dict().items()}
+    monkeypatch.setattr(checkpoint.dist, "barrier", lambda: None)
+    monkeypatch.setattr(checkpoint, "is_master", lambda: True)
+    checkpoint.save_hf(model, SimpleNamespace(save_dir=str(tmp_path), fp32_master=False), "saved")
+
+    saved_dir = tmp_path / "saved"
+    saved_head = torch.load(saved_dir / "jev_head.pt", map_location="cpu", weights_only=True)
+    assert saved_head["head_dim"] == 8
+    assert set(saved_head["head"]) == set(expected)
+    restored = HFBlockDiffusionHybrid(str(saved_dir), **kwargs).eval()
+    restored.decision_head.load_state_dict(saved_head["head"], strict=True)
+    for key, value in restored.decision_head.state_dict().items():
+        torch.testing.assert_close(value, expected[key], rtol=0, atol=0)

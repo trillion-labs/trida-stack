@@ -383,3 +383,30 @@ def test_removed_model_aliases_are_not_accepted():
         model(None, None, None, jev={})
     with pytest.raises(TypeError, match='jev_head_lr_scale'):
         model.param_groups(jev_head_lr_scale=5)
+
+
+def test_set_config_dtype_updates_nested_model_configs(tmp_path):
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({
+        "dtype": "float32", "text_config": {"dtype": "float32"},
+        "vision_config": {"torch_dtype": "float32", "hidden_size": 32},
+    }))
+    checkpoint._set_config_dtype(path, torch.bfloat16)
+    assert json.loads(path.read_text()) == {
+        "dtype": "bfloat16", "text_config": {"dtype": "bfloat16"},
+        "vision_config": {"torch_dtype": "bfloat16", "hidden_size": 32},
+    }
+
+
+def test_build_model_rejects_mismatched_decision_head_dim(monkeypatch, tmp_path):
+    from train.models import build
+    args = build_parser().parse_args([])
+    args.resume, args.decision_data = str(tmp_path), "records.jsonl"
+    model = torch.nn.Linear(1, 1)
+    model.is_vl, model.decision_head = False, torch.nn.Linear(1, 1)
+    torch.save({"head_dim": args.decision_head_dim + 1, "head": model.decision_head.state_dict()},
+               tmp_path / "decision_head.pt")
+    monkeypatch.setattr(build, "HFBlockDiffusionHybrid", Mock(return_value=model))
+    monkeypatch.setattr(build, "is_hybrid_model_id", Mock(return_value=True))
+    with pytest.raises(ValueError, match="head_dim"):
+        build.build_model(args)

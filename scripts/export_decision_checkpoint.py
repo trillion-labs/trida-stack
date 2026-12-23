@@ -49,8 +49,15 @@ def export(ckpt, out, temperature=1.0):
                     tensors["model." + k[len(prefix):]] = s.get_tensor(k)
     if not tensors:
         raise SystemExit(f"no text weights under {prefix!r} in {ckpt}")
-    dtype = next(iter(tensors.values())).dtype
-    weights_dtype, dtype_name = DTYPES[dtype]
+    # kev's full-weight metadata has one dtype (bf16 or fp32). Do not
+    # silently describe a heterogeneous checkpoint using its first tensor.
+    # Non-floating buffers do not determine the model's floating weight dtype.
+    dtypes = {t.dtype for t in tensors.values() if t.is_floating_point() or t.is_complex()}
+    if len(dtypes) != 1 or not dtypes.issubset(DTYPES):
+        found = ", ".join(sorted(str(dtype) for dtype in dtypes)) or "none"
+        raise ValueError(f"unsupported text weight dtype(s): {found}; "
+                         "export requires uniform torch.bfloat16 or torch.float32 weights")
+    weights_dtype, dtype_name = DTYPES[next(iter(dtypes))]
     text_cfg = dict(cfg["text_config"]) if vl else dict(cfg)
     text_cfg.update(architectures=["Qwen3_5ForCausalLM"], model_type="qwen3_5_text", dtype=dtype_name)
     text_cfg.pop("torch_dtype", None)
