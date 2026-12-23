@@ -1,0 +1,39 @@
+"""score.py's Markdown table conversion, on CPU: no OmniDocBench checkout, model or network needed."""
+import re
+
+import pytest
+import score
+
+
+def rows(md):
+    html = score.md_table_to_html(md)
+    return [re.findall(r"<td>(.*?)</td>", r) for r in re.findall(r"<tr>(.*?)</tr>", html)]
+
+
+@pytest.mark.parametrize("md, want", [
+    # a data row of dashes ("no value") is content; the separator is not
+    ("| a | b |\n|---|---|\n| - | - |\n| 1 | 2 |", [["a", "b"], ["-", "-"], ["1", "2"]]),
+    ("| a | b |\n|:-|-:|\n| 1 | 2 |\n| - | -- |", [["a", "b"], ["1", "2"], ["-", "--"]]),   # short separator
+    ("|---|---|\n| - | - |\n| 1 | 2 |", [["-", "-"], ["1", "2"]]),          # no header row
+    ("| - | - |\n|---|---|\n| 1 | 2 |", [["-", "-"], ["1", "2"]]),          # a header of dashes
+])
+def test_dash_rows_that_are_data_are_kept(md, want):
+    assert rows(md) == want
+
+
+@pytest.mark.parametrize("md, want", [
+    ("| a | b |\n|---|---|\n| 1 | 2 |", [["a", "b"], ["1", "2"]]),
+    ("|---|---|\n| 1 | 2 |", [["1", "2"]]),                                  # no header row
+    ("|  |  |\n|---|---|\n| 1 | 2 |", [["1", "2"]]),                         # an empty header row
+    ("| a |\n|---|\n| 1 |\n\n| b |\n|---|\n| 2 |", [["a"], ["1"], ["b"], ["2"]]),   # two tables, two separators
+    ("|---|---|\n| a | b |\n|---|---|\n| 1 | 2 |\n|---|---|", [["a", "b"], ["1", "2"]]),     # rules around the rows
+    ("| a | b |\n| c | d |\n|---|---|\n| 1 | 2 |", [["a", "b"], ["c", "d"], ["1", "2"]]),   # two header rows
+    ("| a |\n|-|\n| 1 |\n\n| b |\n|-|\n| 2 |", [["a"], ["1"], ["b"], ["2"]]),         # short separators
+    ("| a | b |\n| 1 | 2 |", [["a", "b"], ["1", "2"]]),                      # no separator
+])
+def test_separators_are_dropped(md, want):
+    assert rows(md) == want
+
+
+def test_text_without_a_table_is_returned_unchanged():
+    assert score.md_table_to_html("no table here") == "no table here"

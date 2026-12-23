@@ -38,6 +38,7 @@ import sys
 import tempfile
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from itertools import groupby
 from pathlib import Path
 
 MAX_TOKENS = {"text": 512, "table": 4096, "formula": 4096}   # = infer_omnidocbench.MAX_NEW_TOKENS
@@ -67,8 +68,19 @@ def _edit(a, b):
 
 
 def md_table_to_html(s):
-    rows = [r for r in s.strip().splitlines() if r.strip().startswith("|")]
-    rows = [r for r in rows if not re.fullmatch(r"\s*\|?[\s:\-|]+\|?\s*", r)]
+    # "|---|---|" is a separator wherever it is. A row of shorter dashes is data ("-" for no value), unless its table
+    # has no "---" row and it sits where the separator goes: second, or first when there is no header.
+    dashes = lambda r: re.fullmatch(r"[\s:\-|]+", r)  # noqa: E731
+    rows = []
+    for is_table, lines in groupby(s.strip().splitlines(), key=lambda r: r.strip().startswith("|")):
+        if not is_table:
+            continue
+        lines = [r for r in lines if r.replace("|", "").strip()]      # empty rows are dropped
+        table = [r for r in lines if not (dashes(r) and "---" in r)]
+        if len(table) == len(lines):
+            sep = next((i for i in (1, 0) if i < len(table) and dashes(table[i])), None)
+            table = [r for i, r in enumerate(table) if i != sep]
+        rows += table
     if not rows:
         return s
     cells = [[c.strip() for c in r.strip().strip("|").split("|")] for r in rows]
