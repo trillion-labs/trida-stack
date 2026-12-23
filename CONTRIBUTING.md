@@ -70,7 +70,7 @@ python3.11 -m venv .venv
 source .venv/bin/activate
 
 # 3. The same CPU packages CI installs, plus the lint tools
-pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install "$(grep -oE '^torch==[0-9.]+' requirements.txt)" --index-url https://download.pytorch.org/whl/cpu
 pip install transformers pillow fastapi httpx pyyaml pytest ruff==0.9.10 pre-commit
 pip install -e . --no-deps
 
