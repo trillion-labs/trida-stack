@@ -46,7 +46,9 @@ jobs:
       - name: Install CPU deps
         run: |
           python -m pip install --upgrade pip
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          # The version requirements.txt pins, so a new torch release can't break unrelated PRs
+          # (2.16 dropped the TCPStore backend a GravityOCR test covers).
+          pip install "$(grep -oE '^torch==[0-9.]+' requirements.txt)" --index-url https://download.pytorch.org/whl/cpu
           pip install pytest
           # train/test_stream_pack.py reaches train.data.text_sft_data, whose module-level
           # import chain ends at `transformers` (via train.models.block_diffusion). It is CPU-only
