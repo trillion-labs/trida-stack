@@ -152,6 +152,8 @@ CI's) is registered and never run.
 - `inference/zoro-1/vllm/vllm_native_diffusion/test_two_stream_cpu.py` — pins the
   two-stream GDN snapshot/restore decode algorithm in pure PyTorch on tiny
   tensors; needs `torch` (CPU is fine), no GPU or vLLM.
+- `inference/zoro-1/vllm/test_serve_diffusion_launcher.py` — `serve_diffusion.sh`'s command
+  line and its bind-address and API-key rules, run under `bash` against a stub `vllm`.
 - `inference/gravityocr/test_gravityocr_patch.py`, `test_gravityocr_launcher.py` and
   `test_gravityocr_request.py` — the committed SGLang patch and its pinned base, `sglang/setup.sh`
   and the server lock (read; `setup.sh`'s patch-and-verify steps run against a small synthetic

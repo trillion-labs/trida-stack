@@ -134,6 +134,8 @@ else is env-driven with sane defaults:
 |---|---|---|
 | `CKPT` | `$TRIDA_MODEL`, else `trillionlabs/Zoro-1` | HF repo id or local path to the checkpoint |
 | `MODE` | `self-spec` | `self-spec` \| `causal` \| `diffusion` (pure denoising; Zoro-1 does not support it) |
+| `SERVE_HOST` | `127.0.0.1` | bind address; a non-loopback address requires `API_KEY` (else exit 2). See [Network access](#network-access) |
+| `API_KEY` | `$VLLM_API_KEY`, else *(unset)* | bearer key vLLM then requires on its `/v1` routes. Printable ASCII without spaces |
 | `PORT` | `8000` | server port |
 | `SERVED_NAME` | `trida` | model id exposed on `/v1/models` (`chat.py`/`eval.py` pick it up automatically) |
 | `MAX_NUM_SEQS` | `1` | concurrent sequences per replica; `1` = latency mode |
@@ -149,9 +151,34 @@ else is env-driven with sane defaults:
 | `CANVAS` / `THRESHOLD` / `MAX_STEPS` | `3` / `0.95` / `8` | `MODE=diffusion` only: block B=4 canvas, commit gate, max denoising steps |
 
 The script sets `VLLM_PLUGINS=trida_diffusion` and serves an OpenAI-compatible
-endpoint at `http://<host>:<PORT>/v1/chat/completions`. It runs with a plain
+endpoint at `http://<SERVE_HOST>:<PORT>/v1/chat/completions`. It runs with a plain
 `vllm` on PATH. On older GPU drivers you may additionally need a CUDA compat shim
 on `LD_LIBRARY_PATH` — export it yourself before running.
+
+### Network access
+
+The server listens on `127.0.0.1`, so only this machine can reach it. From another machine, an SSH tunnel needs no
+change on the server:
+
+```bash
+ssh -N -L 8000:127.0.0.1:8000 <server>
+```
+
+To listen on the network, or inside a container with a published port, set a bind address and a key:
+
+```bash
+export API_KEY="$(openssl rand -hex 32)"
+SERVE_HOST=0.0.0.0 bash inference/zoro-1/vllm/serve_diffusion.sh
+```
+
+- Clients then send `Authorization: Bearer <key>`. `chat.py`, `eval.py`, `eval_ifeval.py` and the notebook send no
+  key, so use them against a server without one (through the tunnel if it is remote).
+- The script passes the key to vLLM in the environment (`VLLM_API_KEY`), so it is in neither the process list nor
+  vLLM's startup log.
+- **The key does not protect every route.** vLLM 0.27 checks it on `/v1`, `/v2`, `/inference` and `/cohere` only.
+  `/invocations`, which also runs the model, `/tokenize` and others stay open, and `torch.distributed` opens a port
+  of its own on every interface whatever `SERVE_HOST` is. Let only trusted clients reach the machine, with a
+  firewall or a reverse proxy that forwards `/v1` alone.
 
 ### Verify it's running
 
@@ -198,7 +225,7 @@ vs 0.026/0.135). Job 4216, 2026-09-18.
 ```bash
 # N = draft block (gen) size; canvas is 2N-1 slots (= the model's block of 8 for N=4), and the config
 # value is 2N-2 because vLLM adds the bonus token. FULL_AND_PIECEWISE for one stream; PIECEWISE for --max-num-seqs > 1.
-TRIDA_SELFSPEC_N=4 vllm serve <ckpt> --served-model-name trida \
+TRIDA_SELFSPEC_N=4 vllm serve <ckpt> --host 127.0.0.1 --served-model-name trida \
   --hf-overrides '{"architectures":["Qwen3_5ForBlockDiffusion"],"canvas_length":6,"mask_id":248077,"confidence_threshold":0.90}' \
   --diffusion-config '{"canvas_length":6,"max_denoising_steps":8}' \
   --compilation-config '{"cudagraph_mode":"FULL_AND_PIECEWISE"}' \
