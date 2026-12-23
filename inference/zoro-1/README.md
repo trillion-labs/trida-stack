@@ -193,7 +193,8 @@ curl -s localhost:30001/v1/systemone -H 'content-type: application/json' -d '{
   with `1 <= state <= row - 640` and `row <= --context-length`. The 640-token
   gap reserves question space; longer questions may need a wider gap. Reasoning
   fitting reserves the longest question's actual encoded length, including delimiters. Existing defaults and strict completion checks are unchanged.
-- **Images:** add `"images": [...]` with one base64 string or data URL. Requests never name server files.
+- **Images:** add `"images": [...]` with one base64 string or data URL. A singular `"image"` is a 422. Requests never
+  name server files.
 - **`POST /v1/chat/completions`:** OpenAI-compatible, streaming (`"stream": true`) or not.
   - It takes `tools`; tool calls come back as `tool_calls`.
   - The thinking comes back as `reasoning_content` (streamed as `reasoning_content` deltas before the content).
