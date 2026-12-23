@@ -368,6 +368,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `inference/zoro-1/eval.py`: `mmlu_extract` no longer reads the first letter of a word, or the article "a", as the
+  choice ("The answer is clearly (D)" gave C, now D). MMLU-Pro accuracy from `eval.py` can differ slightly from
+  earlier runs, up or down; GSM8K scoring is unchanged.
 - Zoro-1 Chat:
   - **Prompt cache across messages:** the tool router's empty reply placeholder was sent as an empty
     assistant turn, so each new message re-read the whole chat (about 80 s at 42k tokens).
@@ -381,6 +384,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     into `|` until the loop guard, the step is retried once with the gate relaxed. Saving to the knowledge
     graph now routes to the memory tools.
 - `inference/zoro-1/mlx`: tool calls written without the `<tool_call>` wrapper (bare `<function=…>` blocks after a first wrapped call) are now parsed instead of dropped. A stray `</tool_call>` no longer shows up in the reply.
+- `benchmark/gravityocr/score.py`: a Markdown table row of `-` cells (no value) is kept as data instead of being
+  dropped as a separator. Predictions that are HTML tables, which GravityOCR writes, score as before.
 - Metrics snapshots are labelled with the ISO week in KST. The weekly run moved to Monday 07:17 KST
   (#54), which is still Sunday in UTC, so labelling by the UTC date named the first post-change run
   2026-W44 again and its PR (#71) would have overwritten the reviewed W44 snapshot. Every existing

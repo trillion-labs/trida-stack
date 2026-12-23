@@ -69,9 +69,11 @@ def mmlu_prompt(qc):
 
 def mmlu_extract(c):
     after = re.sub(r"^.*?</think>\s*", "", c, count=1, flags=re.DOTALL) if "</think>" in c else c[-500:]
-    for pat in (r"[Aa]nswer is:?\s*\*{0,2}\(?([A-Ja-j])\)?\*{0,2}",
+    # a letter that starts a word is not a choice: "The answer is clearly (D)" is D, not the c of "clearly";
+    # nor is the article in "The answer is a hard one"
+    for pat in (r"[Aa]nswer is:?\s*(?:[a-z]+ly\s+)?\*{0,2}\(?([A-Ja-j])(?![A-Za-z]|(?<=a) +[a-z])\)?\*{0,2}",
                 r"\\boxed\{[^}]*?([A-Ja-j])[^A-Ja-j}]*\}",
-                r"[Aa]nswer:?\s*\(?([A-Ja-j])\)?"):
+                r"[Aa]nswer:?\s*(?:[a-z]+ly\s+)?\(?([A-Ja-j])(?![A-Za-z]|(?<=a) +[a-z])\)?"):
         m = re.search(pat, after)
         if m:
             return m.group(1).upper()

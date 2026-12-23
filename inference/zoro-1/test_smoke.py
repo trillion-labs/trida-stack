@@ -271,6 +271,33 @@ def test_a_shim_moved_away_mid_check_is_incomplete_not_a_crash(monkeypatch, tmp_
     assert serve._complete_shim(out, raw.resolve(), serve._shape_tool()) is False
 
 
+def test_mmlu_extract_does_not_read_a_word_as_the_letter():
+    # the first letter of an ordinary word after "answer is" / "Answer:" is not a choice
+    import eval as ev
+    for reply, want in [
+        ("The answer is clearly (D).", "D"),            # was C
+        ("The answer is definitely **B**", "B"),        # was D
+        ("Answer: clearly (D)", "D"),                   # was C
+        ("The answer is clearly \\boxed{D}.", "D"),     # was C
+        ("<think>maybe (A)</think>\nThe answer is clearly (D).", "D"),
+        ("The answer is clearly D because (A) fails.", "D"),
+        ("The answer is definitely a hard one. The answer is (D).", "D"),
+        ("The answer is a function of x. So the answer is (D).", "D"),            # was A
+        ("The answer is not (A).", "?"),                # a rejected choice is not the answer
+        ("The answer is clear from the text.", "?"),    # names no choice
+    ]:
+        assert ev.mmlu_extract(reply) == want, reply
+
+
+def test_mmlu_extract_reads_the_usual_forms():
+    import eval as ev
+    for reply in ["The answer is (D).", "The answer is D", "the answer is d.", "The answer is **(D)**",
+                  "The answer is: D. Because ...", "The answer is D입니다.", "The answer is D because (A) fails.", "Answer: D", "\\boxed{D}",
+                  "\\boxed{\\text{D}}"]:
+        assert ev.mmlu_extract(reply) == "D", reply
+    assert ev.mmlu_extract("The answer is (a) because ...") == "A"
+
+
 def test_eval_summary_records_which_problems_ran():
     # summary.json must say which problems were asked, not just how many: a shard of a bigger subsample has the
     # same n but different problems
