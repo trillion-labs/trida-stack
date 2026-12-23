@@ -362,6 +362,8 @@ def _git(cwd, *args):
 def synthetic_recipe(tmp_path):
     if GIT is None or shutil.which("bash") is None:
         pytest.skip("needs git and bash")
+    if subprocess.run(["bash", "-c", "((BASH_VERSINFO[0] >= 4))"]).returncode != 0:
+        pytest.skip("setup.sh needs bash 4+ (mapfile); macOS ships 3.2. Linux CI runs these.")
     up = tmp_path / "upstream"
     (up / "python/sglang").mkdir(parents=True)
     _git(up, "init", "-q")

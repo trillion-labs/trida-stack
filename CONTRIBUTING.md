@@ -56,26 +56,38 @@ git config core.hooksPath .githooks
 
 Requires **Python 3.11+** (filelock 4.3, which the advisory floors need, has no 3.10 release).
 
+**Quick setup, no GPU.** Enough for the good first issues, docs, tests and tools. Fork the repository
+on GitHub first, then:
+
 ```bash
-# 1. Clone
-git clone https://github.com/trillion-labs/trida-stack.git
+# 1. Clone your fork
+git clone https://github.com/<your-username>/trida-stack.git
 cd trida-stack
+git remote add upstream https://github.com/trillion-labs/trida-stack.git
 
 # 2. Virtual environment
 python3.11 -m venv .venv
 source .venv/bin/activate
 
-# 3. Install the package (editable) + dev tooling
-pip install -e ".[dev]"    # dev extra = pytest, ruff, pre-commit
+# 3. The same CPU packages CI installs, plus the lint tools
+pip install "$(grep -oE '^torch==[0-9.]+' requirements.txt)" --index-url https://download.pytorch.org/whl/cpu
+pip install transformers pillow fastapi httpx pyyaml pytest ruff==0.9.10 pre-commit
+pip install -e . --no-deps
 
-# 4. (optional) inference/eval client deps
-pip install -r inference/zoro-1/requirements.txt
+# 4. Check it works
+pytest -q
 ```
 
-> **Note on `torch`:** `requirements.txt` pins the CUDA build to match the
-> reference cluster. On a CPU-only dev box (or CI), install a CPU wheel first
-> (`pip install torch --index-url https://download.pytorch.org/whl/cpu`) — the
-> CPU-safe tests only need `torch` on CPU.
+Around 90 tests skip on a laptop: they need a GPU, SGLang or, on macOS, a newer bash. That is expected;
+CI runs the bash ones on Linux.
+
+**Full setup, for a CUDA machine.** Training and serving need the pinned GPU packages. Use this instead
+of step 3:
+
+```bash
+pip install -e ".[dev]"    # requirements.txt + pytest, ruff, pre-commit
+pip install -r inference/zoro-1/requirements.txt   # optional: inference/eval client deps
+```
 
 ### Fetching the two-stream kernels (only if you touch those paths)
 
@@ -178,6 +190,7 @@ level is installed by the `Install CPU deps` step in `.github/workflows/ci.yml` 
    [`COMPLIANCE.md`](COMPLIANCE.md) and [`NOTICE`](NOTICE) accordingly — and never
    introduce a copyleft or bundle a noncommercial dependency.
 6. Push and open a PR against `trillion-labs/trida-stack`; fill in the PR template.
+7. On your first PR the checks wait until a maintainer approves the run. You don't need to do anything.
 
 Found a security issue? **Do not open a public issue** — see
 [`SECURITY.md`](SECURITY.md).

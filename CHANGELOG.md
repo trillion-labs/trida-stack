@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `CONTRIBUTING.md`: a quick setup without a GPU, from a fork, with the packages CI installs. The GravityOCR
+  `setup.sh` tests skip on bash older than 4 (macOS) instead of failing; Linux CI still runs them.
 - `CONTRIBUTING.md`: the push guard is for clones of the internal repository only. Contributors who followed the old
   text could not push to their own fork.
 - **Breaking:** the training/eval stack and the vLLM plugin require Python 3.11 or later (was 3.10). filelock
