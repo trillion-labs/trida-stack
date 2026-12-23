@@ -17,6 +17,7 @@ serves (§4b).
 | mlx-vlm Qwen3-VL vision encoder (adapted) | `inference/zoro-1/mlx/trida_mlx/vision.py` | [Blaizzy/mlx-vlm](https://github.com/Blaizzy/mlx-vlm) `mlx_vlm/models/qwen3_vl/vision.py` | **MIT** |
 | MLX gated-delta Metal kernel (adapted) | `inference/zoro-1/mlx/trida_mlx/kernels.py` | [ml-explore/mlx-lm](https://github.com/ml-explore/mlx-lm) `mlx_lm/models/gated_delta.py` | **MIT** |
 | Qwen3.5 / Trida chat template (test fixture) | `inference/zoro-1/mlx/tests/fixtures/trida_chat_template.jinja` | shipped with `trillionlabs/Trida2.0-4B` (from Qwen3.5) | **Apache-2.0** |
+| GravityOCR Mac engine (Trillion Labs code, copied unchanged) | `inference/gravityocr/mac/ocr/` | [trillion-labs/GravityOCR-macOS](https://github.com/trillion-labs/GravityOCR-macOS), the Gravity app 0.3.4 (`Contents/Resources/project/ocr`) | **Apache-2.0** (contributed by Trillion Labs) |
 | SGLang self-speculative decoding patch for GravityOCR (derived) | `inference/gravityocr/sglang/` (`gravityocr_selfspec.patch` and the seven files under `sglang/python/`) | [sgl-project/sglang](https://github.com/sgl-project/sglang) v0.5.10 (commit `1519acf37c23f2189adb93f57ca9cd2db1bebf18`) | **Apache-2.0** |
 
 These are the only third-party source code redistributed in the repository (see
@@ -40,8 +41,12 @@ SGLang Team", with the files they adapt. Two CPU tests, `test_gravityocr_selfspe
 reference behaviour and say so in their headers. The patch carries upstream
 context lines, so it is listed here as derived Apache-2.0 code; the changes are stated in
 `inference/gravityocr/NOTICE`. `sglang/setup.sh` applies it to a clone of the pinned
-upstream commit at install time. Everything else below is installed or fetched
-separately.
+upstream commit at install time. `inference/gravityocr/mac/ocr/` is not third-party: it is
+the Python engine of Trillion Labs' Gravity app for macOS, which GravityOCR-macOS publishes
+without a licence file. Trillion Labs contributes it here under Apache-2.0. It is copied
+byte for byte (`mac/VENDORED.sha256`, checked by a test), so the files carry no licence
+header; `inference/gravityocr/README.md`, `inference/gravityocr/NOTICE` and this entry state
+the licence. Everything else below is installed or fetched separately.
 
 ## 1b. Noncommercial upstream code (fetched via recipe, NOT bundled)
 
@@ -52,7 +57,7 @@ in this repo. They are fetched/patched from upstream at setup time and are
 | Component | Recipe | Upstream | License |
 |---|---|---|---|
 | Training kernels | `train/block_gated_delta_rule/` (`fetch_kernels.sh` + `trillion_mods.patch`) | [yuchen-zhu-zyc/HybridDiffusion](https://github.com/yuchen-zhu-zyc/HybridDiffusion) @ `6ca547a` | **PolyForm-NC 1.0.0** |
-| sglang two-stream backend | `inference/zoro-1/sglang/two_stream_diffusion.patch` | same upstream @ `6ca547a` | **PolyForm-NC 1.0.0** |
+| sglang two-stream backend | `inference/zoro-1/sglang/two_stream_diffusion.patch` + `self_spec_eval_fixes.patch` (`build_backend.sh` applies both) | same upstream @ `6ca547a` | **PolyForm-NC 1.0.0** |
 | vLLM diffusion readout | `inference/zoro-1/vllm/vllm_native_diffusion/KERNELS.md` | sglang `block_gdn` backend (above) | **PolyForm-NC 1.0.0** |
 
 Trillion Labs' own patch files against these kernels (such as `trillion_mods.patch`
@@ -77,6 +82,7 @@ kernels at all: it builds on upstream SGLang (§1, §2), which is Apache-2.0.
 | FlashInfer | attention kernels in the `inference/gravityocr/` server environment (0.6.7.post2, pinned by SGLang v0.5.10; the patch's fast path checks this exact version) | [flashinfer-ai/flashinfer](https://github.com/flashinfer-ai/flashinfer) | **Apache-2.0** |
 | FastAPI / Uvicorn | decision server HTTP layer (optional) | [fastapi/fastapi](https://github.com/fastapi/fastapi), [encode/uvicorn](https://github.com/encode/uvicorn) | **MIT** / **BSD-3-Clause** |
 | vLLM | optional AR serving backend | [vllm-project/vllm](https://github.com/vllm-project/vllm) | **Apache-2.0** |
+| GravityOCR Mac engine env | `inference/gravityocr/serve_mac.py`, in its own Python 3.12 venv from `inference/gravityocr/mac/requirements-lock.txt` (17 packages, `--no-deps`): MLX and mlx-vlm (MIT), coremltools (BSD-3-Clause), protobuf (BSD-3-Clause), NumPy, SymPy and mpmath (BSD), tokenizers (Apache-2.0), Pillow (MIT-CMU), attrs and cattrs (MIT), packaging (Apache-2.0 / BSD-2-Clause), PyYAML and pyaml (MIT), tqdm (MPL-2.0 / MIT), typing-extensions (PSF-2.0) | PyPI | as listed |
 | MLX | on-device backend (`inference/zoro-1/mlx/`) | [ml-explore/mlx](https://github.com/ml-explore/mlx) | **MIT** |
 | mlx-lm | Qwen3.5 model + kernels for `inference/zoro-1/mlx/` | [ml-explore/mlx-lm](https://github.com/ml-explore/mlx-lm) | **MIT** |
 
@@ -97,6 +103,7 @@ run sandboxed (an operational detail, not a licensing one).
 | SWE-bench | `benchmark/swe_bench/` | [princeton-nlp/SWE-bench](https://github.com/princeton-nlp/SWE-bench) | **MIT** |
 | Terminal-Bench | `benchmark/terminal_bench/` | [laude-institute/terminal-bench](https://github.com/laude-institute/terminal-bench) | **Apache-2.0** |
 | WorkflowEvals (pinned; `trida` provider patch applied at setup) | `benchmark/workflow_evals/` | [typesafe-ai/WorkflowEvals](https://github.com/typesafe-ai/WorkflowEvals) | **Apache-2.0** |
+| OmniDocBench metric code (pinned `0604d98`; with sacrebleu, PyMuPDF, Levenshtein, TeX Live in a separate venv) | `benchmark/gravityocr/` | [opendatalab/OmniDocBench](https://github.com/opendatalab/OmniDocBench) | **Apache-2.0**; PyMuPDF (AGPL-3.0) and Levenshtein (GPL-2.0-or-later) under a maintainer exception for this local tool ([intake 0016](docs/oss/intake/0016-gravityocr-eval.md)) |
 
 ## 4. Evaluation datasets (pulled on demand, not redistributed)
 
@@ -124,7 +131,7 @@ GravityOCR checkpoint that `inference/gravityocr/` serves and its base.
 | base | [Qwen/Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) | **Apache-2.0** | public | HF model metadata, 2026-11-09 |
 | base | [Qwen/Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B) | **Apache-2.0** | public | HF model metadata, 2026-11-09 |
 | base | [Qwen/Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B) | **Apache-2.0** | public | HF model metadata, 2026-11-09 |
-| derived | [trillionlabs/Zoro-1](https://huggingface.co/trillionlabs/Zoro-1) | **Apache-2.0** | gated | HF model metadata, 2026-11-09 |
+| derived | [trillionlabs/Zoro-1](https://huggingface.co/trillionlabs/Zoro-1) | **Apache-2.0** | public | HF model metadata, 2026-12-23 |
 | derived | [trillionlabs/Zoro](https://huggingface.co/trillionlabs/Zoro) (published as `trillionlabs/Trida2.0-4B`) | **Apache-2.0** | public | HF model metadata, 2026-11-09 |
 | base | [zai-org/GLM-OCR](https://huggingface.co/zai-org/GLM-OCR) | **MIT** | public | HF model metadata, 2026-11-11 |
 | derived | [trillionlabs/GravityOCR](https://huggingface.co/trillionlabs/GravityOCR) | **MIT** | public | HF model metadata, 2026-11-11 |
@@ -140,9 +147,9 @@ impose any.
 **Derived checkpoints.** `trillionlabs/Zoro-1`, the model `inference/zoro-1/` serves, and
 `trillionlabs/Zoro` (first published as `trillionlabs/Trida2.0-4B`, which now redirects
 there) are released under **Apache-2.0**. The inputs permit it: the base model is
-Apache-2.0, and the training data is Trillion Labs' own. `Zoro` is public and ungated;
-`Zoro-1` is gated, so a user requests access on its model page before downloading it. The
-gate controls who downloads the weights, not the terms they are used under.
+Apache-2.0, and the training data is Trillion Labs' own. Both are public and
+ungated on Hugging Face (`Zoro-1` was gated at first), so no access request or login is
+needed to download them.
 
 **GravityOCR.** `trillionlabs/GravityOCR` is a document-OCR checkpoint derived from
 `zai-org/GLM-OCR`. Both are released under **MIT**, which places no use restriction on a

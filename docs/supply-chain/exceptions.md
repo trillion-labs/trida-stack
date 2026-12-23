@@ -20,9 +20,9 @@ finding into a decision that comes back around.
   `evidence`. It is not an assumption.
 - Expiry is a re-review date, not a deadline for the upstream fix. Renewing is fine;
   renewing without re-reading is not.
-- The gate passes a package once any one of its ids is excepted (it groups findings by
-  package, `tools/check_advisories.py`), so a new advisory on an excepted package is not
-  flagged until the gate matches per finding. An id excepted once is also excepted in every
+- The gate matches each advisory and its aliases separately (`tools/check_advisories.py`);
+  an exception for one finding does not cover other advisories on the same package.
+  An id excepted once is also excepted in every
   scanned file. An entry written for one environment therefore says which
   environments its evidence covers. The entries for `inference/gravityocr/` come from
   scanning that recipe's own lock (`inference/gravityocr/sglang/requirements-lock.txt`,
@@ -51,7 +51,10 @@ finding into a decision that comes back around.
     Make the checkpoints 5.x-compatible so the pin can be lifted. A product task, not a
     dependency bump.
   approver: Trillion Labs research team
-  expires: 2026-12-31
+  re_reviewed: >-
+    2026-12-23: still fixed only in 5.x, which the <5 pin blocks.
+    from_pretrained/save_pretrained now have 36 call sites.
+  expires: 2027-03-31
 
 - id: PYSEC-2026-3929
   aliases: [GHSA-xrqw-3rrv-vx5w, CVE-2026-9856]
@@ -72,7 +75,10 @@ finding into a decision that comes back around.
     GravityOCR does not use. serve.sh and ocr_request.py save nothing.
   follow_up: shares the 5.x-compatibility task above
   approver: Trillion Labs research team
-  expires: 2026-12-31
+  re_reviewed: >-
+    2026-12-23: fixed release and both pins unchanged; the GravityOCR recipe is unchanged
+    since 2026-11-16.
+  expires: 2027-03-31
 
 - id: PYSEC-2026-2288
   aliases: [GHSA-69w3-r845-3855, CVE-2026-1839]
@@ -85,7 +91,9 @@ finding into a decision that comes back around.
   evidence: >-
     grep for 'transformers import Trainer' and 'TrainingArguments' returns 0 matches.
   approver: Trillion Labs research team
-  expires: 2026-12-31
+  re_reviewed: >-
+    2026-12-23: both greps still return 0 matches.
+  expires: 2027-06-30
 
 - id: PYSEC-2025-217
   aliases: [CVE-2025-14929]
@@ -100,7 +108,9 @@ finding into a decision that comes back around.
     passed the gate through this entry. It now has its own entry below, written for every
     environment.
   approver: Trillion Labs research team
-  expires: 2026-12-31
+  re_reviewed: >-
+    2026-12-23: both greps still return 0 matches.
+  expires: 2027-06-30
 
 - id: PYSEC-2026-2290
   aliases: [GHSA-fgcw-684q-jj6r, CVE-2026-5241]
@@ -115,7 +125,9 @@ finding into a decision that comes back around.
     python/sglang with inference/gravityocr/sglang/gravityocr_selfspec.patch applied also
     returns 0 matches.
   approver: Trillion Labs research team
-  expires: 2026-12-31
+  re_reviewed: >-
+    2026-12-23: both greps still return 0 matches.
+  expires: 2027-06-30
 
 - id: PYSEC-2025-194
   aliases: [GHSA-rrmf-rvhw-rf47, CVE-2025-3000]
@@ -140,7 +152,10 @@ finding into a decision that comes back around.
     evaluate the torch 2.13.0 upgrade; for inference/gravityocr/, it comes with an SGLang
     rebase
   approver: Trillion Labs research team
-  expires: 2026-12-31
+  re_reviewed: >-
+    2026-12-23: jit.script and jit.trace still return 0 matches in this repository. The
+    torch 2.13.0 upgrade is prepared but not merged.
+  expires: 2027-03-31
 
 - id: PYSEC-2026-3447
   aliases: [GHSA-h35f-9h28-mq5c, CVE-2026-59890]
@@ -153,39 +168,15 @@ finding into a decision that comes back around.
     floor is now setuptools>=83 in both pyproject.toml files; the scanner reports this
     against the resolver's setuptools, not a declared dependency.
   evidence: >-
-    setuptools does not appear in requirements.txt; pip-audit surfaces it from the
-    resolution environment.
+    Reported today against setuptools 80.10.2 in inference/zoro-1/vllm/requirements-decide-lock.txt,
+    the Linux vLLM decision environment, which builds and publishes no sdist. vLLM requires
+    setuptools <81 on Python 3.12 (0.32.0 to 0.35.0), so the 83.0.0 fix cannot be taken there.
+    Also reported against setuptools 81.0.0 in requirements-lock.txt: torch 2.11.0 requires
+    setuptools<82, so the training stack gets the fix with torch 2.13.0 (#78). It publishes no
+    sdist either. The inference/gravityocr/ lock is already on a fixed version.
   approver: Trillion Labs research team
-  expires: 2026-12-31
-- id: PYSEC-2026-3740
-  aliases: [GHSA-8mgp-746c-j5xp, CVE-2026-81726]
-  component: nltk
-  status: not_affected
-  reason: >-
-    File sandbox bypass in model import/export helpers - TransitionParser.train/parse,
-    AveragedPerceptron.save/load, PerceptronTagger.save_to_json, save_maxent_params.
-    Not yet patched upstream. The advisory requires the application to enable pathsec
-    enforcement and let untrusted input choose model paths; we do neither.
-  evidence: >-
-    nltk is used only by the vendored IFEval scorer, for word_tokenize,
-    RegexpTokenizer and loading the punkt tokenizer. grep for TransitionParser,
-    AveragedPerceptron, PerceptronTagger, save_maxent_params and pathsec returns
-    0 matches across the repository.
-  note: >-
-    Unrelated to this advisory, instructions_util.py loads punkt via a .pickle. That is
-    NLTK's own downloaded data rather than untrusted input, but it is the kind of
-    deserialization path worth revisiting if the scorer is ever fed external data.
-  approver: Trillion Labs research team
-  expires: 2026-12-31
-
-# ---- inference/gravityocr/ server environment ----
-# Found by scanning inference/gravityocr/sglang/requirements-lock.txt. That environment is
-# upstream sgl-project/sglang v0.5.10 (commit 1519acf37c23f2189adb93f57ca9cd2db1bebf18)
-# plus inference/gravityocr/sglang/gravityocr_selfspec.patch, in its own Python 3.12 venv.
-# Line numbers below are in python/sglang/ at that upstream commit. The seven new files the
-# patch needs, and the upstream files the patch changes where the change matters here
-# (entrypoints/http_server.py, utils/auth.py), are cited by function name: the patch and the
-# licence headers shift their lines.
+  re_reviewed: 2026-12-23, evidence rewritten for the environment it now covers.
+  expires: 2027-06-30
 
 - id: PYSEC-2026-535
   aliases: [GHSA-36m8-w8qf-g76p, CVE-2026-7304]
@@ -229,7 +220,10 @@ finding into a decision that comes back around.
     without keys answers 503.
   follow_up: Re-check each SGLang release for a fix to the dill.loads() sink.
   approver: Trillion Labs research team
-  expires: 2026-12-31
+  re_reviewed: >-
+    2026-12-23: the dill.loads() call is still present in SGLang v1.0.1 (2026-12-22).
+    serve.sh still does not accept the flag.
+  expires: 2027-03-31
 
 - id: PYSEC-2026-536
   aliases: [GHSA-gwv6-pq6m-p3rq, CVE-2026-7301]
@@ -252,7 +246,9 @@ finding into a decision that comes back around.
     --dist-init-addr, --nnodes or --node-rank. diffusers is absent from
     inference/gravityocr/sglang/requirements-lock.txt.
   approver: Trillion Labs research team
-  expires: 2026-12-31
+  re_reviewed: >-
+    2026-12-23: multimodal_gen still returns 0 matches under srt with the patch applied.
+  expires: 2027-06-30
 
 - id: PYSEC-2026-538
   aliases: [GHSA-qwrp-wghp-94q2, CVE-2026-7302]
@@ -270,7 +266,9 @@ finding into a decision that comes back around.
     applied returns 0 matches. The only srt UploadFile use is
     srt/entrypoints/http_server.py:1458-1481 (file.read(), no path join).
   approver: Trillion Labs research team
-  expires: 2026-12-31
+  re_reviewed: >-
+    2026-12-23: the route grep still returns 0 matches under srt with the patch applied.
+  expires: 2027-06-30
 
 - id: PYSEC-2026-3695
   aliases: [GHSA-jrcc-j37m-v8fg, CVE-2026-10775]
@@ -297,7 +295,11 @@ finding into a decision that comes back around.
     advisory (sgl-project/sglang#25462). The patch does not modify mm_utils.py.
   follow_up: Re-check each SGLang release for a fix.
   approver: Trillion Labs research team
-  expires: 2026-12-31
+  re_reviewed: >-
+    2026-12-23: SGLang v1.0.1 (2026-12-22) computes cache identities with a full digest
+    (hash_feature_digest), which looks like the fix, but the advisory does not list a fixed
+    release. Taking it needs the self-spec patch ported to 1.x.
+  expires: 2027-03-31
 
 - id: PYSEC-2026-3064
   aliases: [GHSA-m2jr-x4gq-5rmj, CVE-2026-10300]
@@ -315,7 +317,9 @@ finding into a decision that comes back around.
     inference/gravityocr/, the strings 'enable-lora' and 'lora-paths' appear only in the
     launcher test's refused inputs and the README table of refused options.
   approver: Trillion Labs research team
-  expires: 2026-12-31
+  re_reviewed: >-
+    2026-12-23: serve.sh still accepts no LoRA option and the recipe is unchanged.
+  expires: 2027-06-30
 
 - id: PYSEC-2026-2286
   aliases: [GHSA-63cw-57p8-fm3p, CVE-2026-24747, PYSEC-2026-1856]
@@ -363,7 +367,10 @@ finding into a decision that comes back around.
     key, with one and with two tokenizer workers.
   follow_up: Lifts with an SGLang rebase onto a release that requires torch 2.10 or later.
   approver: Trillion Labs research team
-  expires: 2026-12-31
+  re_reviewed: >-
+    2026-12-23: the model repository still ships model.safetensors only (bdbe9ab). SGLang
+    v1.0.1 requires torch 2.15.0, so a rebase would lift this.
+  expires: 2027-03-31
 
 - id: PYSEC-2025-195
   aliases: [GHSA-qfhq-4f3w-5fph, CVE-2025-3001]
@@ -378,7 +385,10 @@ finding into a decision that comes back around.
     grep for 'lstm_cell' returns 0 matches in this repository outside this file, and 0
     matches over python/sglang with the patch applied.
   approver: Trillion Labs research team
-  expires: 2026-12-31
+  re_reviewed: >-
+    2026-12-23: lstm_cell still returns 0 matches in this repository and in the patched
+    SGLang.
+  expires: 2027-06-30
 
 - id: PYSEC-2026-139
   aliases: [CVE-2026-4538]
@@ -401,10 +411,15 @@ finding into a decision that comes back around.
     repository's own torch.load() calls read pointer-head weights (decision_head.pt, or
     jev_head.pt as the trainer writes it) (train/models/build.py:47,
     inference/zoro-1/decide_engine.py:127, scripts/export_decision_checkpoint.py:41,
-    train/tools/export_decision_checkpoint.py:37), and train/tools/decision_parity_trida.py:26
+    train/tools/export_decision_checkpoint.py:37,
+    inference/zoro-1/vllm/vllm_decide_engine.py — VllmDecideEngine.__init__),
+    and train/tools/decision_parity_trida.py:26
     a test head the same tool writes; none are pt2 archives.
   approver: Trillion Labs research team
-  expires: 2026-12-31
+  re_reviewed: >-
+    2026-12-23: the greps return the same results, including the one ModelOpt import in
+    SGLang.
+  expires: 2027-06-30
 
 - id: PYSEC-2026-4174
   aliases: [GHSA-x9r9-c232-4q39, CVE-2026-80047]
@@ -451,7 +466,10 @@ finding into a decision that comes back around.
     zoro-1 that is the same 5.x-compatibility task as PYSEC-2026-2289; for
     inference/gravityocr/ it is an SGLang rebase.
   approver: Trillion Labs research team
-  expires: 2026-12-31
+  re_reviewed: >-
+    2026-12-23: still no fixed release recorded; custom_generate still returns 0 matches
+    outside docs/.
+  expires: 2027-03-31
 
 - id: PYSEC-2026-2447
   aliases: [GHSA-w8v5-vhqr-4h9v, CVE-2025-69872]
@@ -472,5 +490,256 @@ finding into a decision that comes back around.
     the server with --grammar-backend outlines by other means must keep outlines' cache
     directory unwritable by other users, and this entry has to be re-read.
   approver: Trillion Labs research team
-  expires: 2026-12-31
+  re_reviewed: >-
+    2026-12-23: still no fixed release; diskcache returns 0 matches in the patched SGLang.
+  expires: 2027-06-30
+
+- id: GHSA-xmj3-9gf7-h52w
+  aliases: []
+  component: setuptools
+  status: not_affected
+  reason: >-
+    Windows drive-qualified path escape during legacy Wheel.install_as_egg installation.
+    This exception applies only to two locked Linux x86_64 environments: the Python 3.12 vLLM
+    decision environment (setuptools 80.10.2) and the Python 3.11 training/eval stack
+    (requirements-lock.txt, setuptools 81.0.0). Windows deployment is not covered.
+  evidence: >-
+    The upstream advisory identifies Windows path handling in legacy wheel installation.
+    The H100 serving environment is Linux, installs through uv pip sync from
+    inference/zoro-1/vllm/requirements-decide-lock.txt, and never installs packages at runtime.
+    The serving code does not call install_as_egg. setuptools 84.1.0 fixes it but conflicts
+    with vLLM 0.32.0's setuptools>=78.1.1,<81 requirement on Python 3.12.
+    The training stack runs on the Linux GPU cluster and never calls install_as_egg; there
+    setuptools is held below 82 by torch 2.11.0 (setuptools<82; torch 2.13.0 lifts it).
+    Approval: https://github.com/trillion-labs/trida-stack/pull/93#issuecomment-6906768396
+    Advisory: https://github.com/advisories/GHSA-xmj3-9gf7-h52w
+    Re-reviewed 2026-12-23: the advisory is unchanged (low, Windows only); no file in this
+    repository calls install_as_egg; every vLLM release from 0.32.0 to 0.35.0 (2026-12-08)
+    still requires setuptools <81 on Python 3.12.
+  follow_up: >-
+    Re-review by 2027-12-15, or earlier on platform, installation-path or lock changes.
+    Replace the pin with a fixed compatible release when vLLM permits it, and in the
+    training stack with the torch 2.13.0 upgrade (#78).
+  approver: usik-luke-trl
+  expires: 2027-12-15
+
+- id: PYSEC-2026-4406
+  aliases: [GHSA-x24x-6cph-g679, CVE-2026-120506]
+  component: orjson
+  status: affected
+  reason: >-
+    CRITICAL. orjson.dumps() in compact mode can write past its buffer when it closes nested
+    arrays. No fixed release: 3.10.6 to 3.13.0 (the latest) are affected. The
+    inference/gravityocr/ server environment has orjson 3.11.9, and SGLang writes its /generate
+    responses with it (srt/utils/json_response.py). A client that asks for log-probabilities
+    gets nested arrays back, so this code is on a request path. We have not shown that the
+    overflow can be triggered through it, and have not shown that it cannot.
+  mitigation: >-
+    serve.sh binds 127.0.0.1 by default and refuses a non-loopback SERVE_HOST unless API_KEY is
+    set; every tokenizer worker checks the key. The responses sent before that check hold fixed
+    strings only. Do not expose the port to untrusted callers, with or without a key.
+    ocr_request.py does not ask for log-probabilities.
+  evidence: >-
+    Patched SGLang v0.5.10: http_server.py generate_request() calls orjson_response() and
+    dumps_json(); tokenizer_manager.py puts input_top_logprobs and output_top_logprobs (lists of
+    lists) in meta_info. Validation errors are returned as one string, so a request's own nested
+    JSON is not echoed back as arrays.
+  follow_up: Move to the first fixed orjson release as soon as there is one; SGLang does not pin orjson.
+  approver: usik-luke-trl
+  expires: 2027-01-31
+
+- id: PYSEC-2026-4403
+  aliases: [GHSA-8w9h-qcf8-jg86, CVE-2026-111182]
+  component: orjson
+  status: affected
+  reason: >-
+    HIGH. orjson.loads() caches object keys by hash without comparing them, so a crafted key can
+    make a later document in the same process parse under the wrong field name. No fixed release.
+    In the inference/gravityocr/ server, a client's text reaches orjson.loads() through the
+    function-call parsing endpoint (http_server.py:1354, function_call/base_format_detector.py:103).
+  mitigation: >-
+    Same exposure limits as PYSEC-2026-4406. Request bodies are parsed by FastAPI with the
+    standard json module, and API keys are compared from the Authorization header, so neither
+    authentication nor request fields go through orjson. What a poisoned key can change is the
+    parsed tool-call arguments of another client of the same process; GravityOCR uses no tools.
+  evidence: >-
+    orjson.loads() call sites under python/sglang/srt with the patch applied: tool-call parsing,
+    start-up configuration files and options, the custom logit processor (off, see
+    PYSEC-2026-535) and a metrics-label header that serve.sh does not enable.
+  follow_up: shares the orjson upgrade above
+  approver: usik-luke-trl
+  expires: 2027-01-31
+
+- id: PYSEC-2026-4405
+  aliases: [GHSA-xx49-6mph-j9xm, CVE-2026-111189]
+  component: orjson
+  status: not_affected
+  reason: >-
+    Use-after-free when orjson.loads() is given a memoryview that was already released. Nothing
+    in this repository or in the patched SGLang passes it a memoryview. No fixed release.
+  evidence: >-
+    The orjson.loads() call sites under python/sglang/srt pass str or bytes. grep for an orjson
+    import returns 0 matches in this repository.
+  follow_up: shares the orjson upgrade above
+  approver: usik-luke-trl
+  expires: 2027-06-30
+
+- id: GHSA-p9cj-vqc4-6qf6
+  aliases: [CVE-2026-145808]
+  component: transformers
+  status: not_affected
+  reason: >-
+    The `transformers serve` command does not enforce its force_model pin. Nothing here runs that
+    command: the servers are SGLang, vLLM and this repository's own. Fixed in 5.25.0, which root
+    cannot take (<5 pin) and which SGLang v0.5.10 pins away from (5.3.0). Covers root, zoro-1, the
+    vLLM decision environment (5.19.0) and inference/gravityocr/.
+  evidence: >-
+    grep for 'transformers serve', 'transformers-cli', 'transformers.commands' and
+    'transformers.cli' returns 0 matches in this repository's code, in python/sglang with the
+    patch applied, and in vLLM 0.32.0.
+  approver: usik-luke-trl
+  expires: 2027-06-30
+
+- id: GHSA-rr9w-vmjp-9cg9
+  aliases: [CVE-2026-137940]
+  component: pillow
+  status: not_affected
+  reason: >-
+    A crafted TIFF can crash a process that runs an ImageMath divide or modulo by -1. Nothing here
+    uses ImageMath. No fixed release (13.0.0 is the latest affected). Covers every environment.
+  evidence: >-
+    grep for 'ImageMath' returns 0 matches in this repository, in python/sglang with the patch
+    applied, in vLLM 0.32.0, mlx-vlm 0.7.0 and transformers 4.57.6, 5.3.0 and 5.19.0.
+  approver: usik-luke-trl
+  expires: 2027-06-30
+
+- id: CVE-2026-130686
+  aliases: [GHSA-rqcj-6434-qfch]
+  component: vllm
+  status: affected
+  reason: >-
+    HIGH. `vllm serve` downloads and decodes every remote image a request to /v1/messages or
+    /v1/responses names before it checks the prompt length, so one small request can exhaust
+    memory, CPU and connections. Affects 0.6.0 up to 0.33.0. inference/zoro-1/vllm/
+    serve_diffusion.sh runs `vllm serve` on 0.27.x, which the plugin requires (>=0.27,<0.28), so it
+    is exposed. The decision server (0.32.0) is not: it uses vLLM's engine behind this repository's
+    own HTTP routes, which do not include those endpoints.
+  mitigation: >-
+    serve_diffusion.sh listens on 127.0.0.1. Its API_KEY covers these two endpoints but not
+    /invocations and /tokenize, which fetch the media in chat messages the same way and stay open:
+    with another SERVE_HOST, run it only on a trusted network.
+  evidence: >-
+    serve_diffusion.sh passes --host and hands the key over as VLLM_API_KEY; vLLM 0.27.0's
+    AuthenticationMiddleware guards /v1, not /invocations or /tokenize.
+    serve_decide.py registers only /health, /v1/models, /v1/systemone, /v1/decide and
+    /v1/chat/completions; vllm_decide_engine.py builds AsyncLLM directly.
+  follow_up: >-
+    Move the decision lock to vLLM 0.33.0 or later after H100 revalidation, and port the diffusion
+    plugin past 0.27.
+  approver: usik-luke-trl
+  expires: 2027-01-31
+
+- id: CVE-2026-130684
+  aliases: [GHSA-9f95-xfwr-j77p]
+  component: vllm
+  status: affected
+  reason: >-
+    MEDIUM. Before 0.33.0, speculators_config in a checkpoint's config.json can redirect vLLM to
+    another local model and tokenizer. The attacker is the publisher of the checkpoint. Both vLLM
+    environments (0.27.x and 0.32.0) are in range.
+  mitigation: >-
+    Serve checkpoints only from trusted repositories (trillionlabs/* and vetted upstreams), as for
+    PYSEC-2026-2289. Both servers already pass trust_remote_code, so an untrusted checkpoint must
+    not be served with them in any case.
+  evidence: >-
+    serve_diffusion.sh defaults to trillionlabs/Zoro-1. The decision server does not register
+    /detokenize, the endpoint the advisory uses to read the other tokenizer.
+  follow_up: shares the vLLM upgrade above
+  approver: usik-luke-trl
+  expires: 2027-03-31
+
+- id: CVE-2026-130685
+  aliases: [GHSA-cf32-wrp7-cjrw]
+  component: vllm
+  status: not_affected
+  reason: >-
+    Out-of-range token ids sent to /v1/completions, /v1/embeddings or /pooling crash the engine
+    when vLLM runs with --skip-tokenizer-init. Affects 0.28.0 up to 0.33.0, so not
+    serve_diffusion.sh (0.27.x). The decision server (0.32.0) does not register those endpoints
+    and does not set that option.
+  evidence: >-
+    grep for 'skip_tokenizer_init' and 'skip-tokenizer-init' returns 0 matches in this repository
+    outside this file.
+  follow_up: shares the vLLM upgrade above
+  approver: usik-luke-trl
+  expires: 2027-06-30
+
+- id: CVE-2026-151506
+  aliases: [GHSA-5452-92wg-73vv]
+  component: vllm
+  status: affected
+  reason: >-
+    MEDIUM. A crafted invalid request makes the path-redaction regex in vLLM's error handler
+    backtrack and stalls the API worker. Affects 0.26.0 up to 0.34.0, so serve_diffusion.sh
+    (`vllm serve`, 0.27.x) is exposed. The decision server is not: its HTTP routes and error
+    handling are this repository's own.
+  mitigation: >-
+    serve_diffusion.sh listens on 127.0.0.1. Its API_KEY does not cover this one, since vLLM leaves
+    /invocations and /tokenize open: with another SERVE_HOST, run it only on a trusted network.
+  evidence: >-
+    vLLM 0.27.0 calls sanitize_message() from entrypoints/serve/utils/server_utils.py and
+    error_response.py. serve_decide.py builds its own FastAPI application.
+  follow_up: shares the vLLM upgrade above; this one needs 0.34.0 or later
+  approver: usik-luke-trl
+  expires: 2027-01-31
+
+- id: CVE-2026-149677
+  aliases: [GHSA-pfp4-fr22-mqm5]
+  component: vllm
+  status: affected
+  reason: >-
+    MEDIUM. Requests for GPU-decoded video can take two to three times the GPU memory vLLM
+    accounts for. Affects 0.25.0 up to 0.35.0. serve_diffusion.sh (0.27.x) leaves vLLM's default
+    decoder (opencv, on the CPU) in place, but we have not ruled out that a request can select
+    the GPU decoder, so it is recorded as affected. The decision server accepts images only.
+  mitigation: >-
+    serve_diffusion.sh listens on 127.0.0.1. Its API_KEY does not cover this one, since vLLM leaves
+    /invocations open: with another SERVE_HOST, run it only on a trusted network.
+  evidence: >-
+    VLLM_VIDEO_LOADER_BACKEND defaults to "opencv" in vLLM 0.27.0 (envs.py) and serve_diffusion.sh
+    does not set it. decide_request.py decodes images only.
+  follow_up: shares the vLLM upgrade above; this one needs 0.35.0 or later
+  approver: usik-luke-trl
+  expires: 2027-01-31
+
+- id: CVE-2026-151508
+  aliases: [GHSA-jmwm-4rp3-4jq2]
+  component: vllm
+  status: not_affected
+  reason: >-
+    HIGH. Structured output combined with speculative decoding can crash the engine on vLLM's V1
+    model runner. serve_diffusion.sh's self-spec and diffusion modes run on the V2 runner, which
+    vLLM selects for diffusion models; its causal mode and the decision server use no speculation.
+  evidence: >-
+    vLLM 0.27.0 config/vllm.py use_v2_model_runner returns True for a diffusion model unless
+    VLLM_USE_V2_MODEL_RUNNER overrides it, and serve_diffusion.sh does not set that variable.
+    Neither serve_diffusion.sh nor vllm_decide_engine.py sets a speculative configuration.
+  follow_up: shares the vLLM upgrade above; this one needs 0.34.0 or later
+  approver: usik-luke-trl
+  expires: 2027-06-30
+
+- id: CVE-2026-145037
+  aliases: [GHSA-ghj5-7hx8-v4wp]
+  component: vllm
+  status: not_affected
+  reason: >-
+    vLLM's own /v1/systemone endpoint accepts untrusted chat templates through
+    chat_template_kwargs. Affects 0.32.0 up to 0.34.0, so not serve_diffusion.sh (0.27.x). The
+    decision server (0.32.0) serves this repository's /v1/systemone, not vLLM's.
+  evidence: >-
+    serve_decide.py registers its own route and reads only enable_thinking from
+    chat_template_kwargs; vllm_decide_engine.py uses AsyncLLM without vLLM's API server.
+  follow_up: shares the vLLM upgrade above; this one needs 0.34.0 or later
+  approver: usik-luke-trl
+  expires: 2027-06-30
 ```

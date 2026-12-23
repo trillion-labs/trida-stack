@@ -7,17 +7,19 @@
 #     pip install -e inference/zoro-1/vllm
 #
 # Everything is env-driven. The checkpoint is CKPT, falling back to TRIDA_MODEL, then to the
-# default trillionlabs/Zoro-1 (gated on HF: your account needs access,
-# then `huggingface-cli login` or HF_TOKEN).
+# default trillionlabs/Zoro-1 (public on HF: no login needed).
 #     bash inference/zoro-1/vllm/serve_diffusion.sh                        # self-spec (default), one stream
 #     MAX_NUM_SEQS=8 bash inference/zoro-1/vllm/serve_diffusion.sh         # self-spec, batched (PIECEWISE graphs)
 #     MODE=causal bash inference/zoro-1/vllm/serve_diffusion.sh            # plain autoregressive, stock vLLM
 #     MODE=diffusion bash inference/zoro-1/vllm/serve_diffusion.sh         # pure block-diffusion (Zoro-1 does not support it)
+#
+# It listens on 127.0.0.1. SERVE_HOST=<address> changes that and requires API_KEY in the environment (README.md, Network access).
 set -euo pipefail
 
 # ---- config (env-driven) ---------------------------------------------------
 CKPT="${CKPT:-${TRIDA_MODEL:-trillionlabs/Zoro-1}}"   # HF repo id or local path
 MODE="${MODE:-self-spec}"             # self-spec | causal | diffusion
+SERVE_HOST="${SERVE_HOST:-127.0.0.1}"  # bind address; deliberately not HOST: some shells export HOST=<hostname>
 PORT="${PORT:-8000}"
 SERVED_NAME="${SERVED_NAME:-trida}"
 MAX_MODEL_LEN="${MAX_MODEL_LEN:-16384}"  # prompt + max_tokens must fit (eval.py defaults to 8192 output tokens)
@@ -35,6 +37,27 @@ CANVAS="${CANVAS:-3}"                 # block canvas length (hf canvas_length): 
 THRESHOLD="${THRESHOLD:-0.95}"        # per-step commit confidence gate
 MAX_STEPS="${MAX_STEPS:-8}"           # max denoising steps per block
 
+# ---- network exposure ------------------------------------------------------
+# Loopback by default; any other address requires a key. The key reaches vLLM through VLLM_API_KEY, never
+# --api-key: arguments show up in the process list, and vLLM logs its non-default arguments at startup.
+die() { echo "[serve_diffusion] error: $*" >&2; exit 2; }
+is_loopback() { [[ $1 =~ ^127\.[0-9]+\.[0-9]+\.[0-9]+$ || $1 == localhost || $1 == ::1 ]]; }
+[[ $SERVE_HOST =~ ^[A-Za-z0-9:][A-Za-z0-9.:%_-]*$ ]] || die "SERVE_HOST must be a host name or IP address (got '$SERVE_HOST')"
+API_KEY="${API_KEY:-${VLLM_API_KEY:-}}"
+if [ -n "$API_KEY" ]; then
+  key_re='^[!-~]+$'   # printable ASCII, no spaces (checked in the C locale)
+  ( LC_ALL=C; [[ $API_KEY =~ $key_re ]] ) || die "API_KEY must be printable ASCII without spaces"
+  export VLLM_API_KEY="$API_KEY"
+  echo "[serve_diffusion] note: a key is set (API_KEY or VLLM_API_KEY): /v1 requests must send 'Authorization: Bearer <key>'." >&2
+elif ! is_loopback "$SERVE_HOST"; then
+  die "SERVE_HOST=$SERVE_HOST is not a loopback address: set API_KEY, or keep SERVE_HOST=127.0.0.1"
+fi
+unset API_KEY
+if ! is_loopback "$SERVE_HOST"; then
+  echo "[serve_diffusion] note: listening on $SERVE_HOST. vLLM checks the key on /v1 routes but not on others such as" \
+       "/invocations, which also runs the model: let only trusted clients reach port $PORT." >&2
+fi
+
 # The plugin's per-step counters ("DiffusionDecoding metrics: ... Committed: N tokens") are logged at
 # INFO; eval.py --server-log parses them for tokens-per-forward, so don't let a quieter ambient
 # setting silently drop them.
@@ -48,7 +71,7 @@ if [ -z "${CUDAGRAPH:-}" ]; then
 fi
 
 [ -n "$LOG" ] && exec > >(tee -a "$LOG") 2>&1
-COMMON=(--port "$PORT" --served-model-name "$SERVED_NAME" --tensor-parallel-size 1
+COMMON=(--host "$SERVE_HOST" --port "$PORT" --served-model-name "$SERVED_NAME" --tensor-parallel-size 1
         --max-model-len "$MAX_MODEL_LEN" --max-num-seqs "$MAX_NUM_SEQS"
         --gpu-memory-utilization "$GPU_MEM_UTIL" --trust-remote-code)
 

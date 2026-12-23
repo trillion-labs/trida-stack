@@ -1,0 +1,33 @@
+name: Claim an issue
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read  # which issues the person's merged pull requests closed
+
+jobs:
+  claim:
+    name: Assign on /take
+    # Anyone can trigger this by commenting. The comment is only ever read from the event
+    # file by the script; do not put it in a `run:` line. checkout with no `ref` gives the
+    # default branch, so no code from a pull request runs with this token.
+    if: ${{ !github.event.issue.pull_request && contains(github.event.comment.body, '/take') }}
+    runs-on: ubuntu-latest
+    # On the job, not the workflow: an ordinary comment must not displace a waiting claim.
+    concurrency:
+      group: claim-issue-${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+        with:
+          python-version: "3.11"
+      - name: Claim
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python tools/claim_issue.py

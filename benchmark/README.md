@@ -9,10 +9,12 @@ harnesses (scaffolds here).
 ```
 benchmark/
 ├── tasks/            # Trida lm-eval task YAMLs (gsm8k-trida)
+├── agentic/          # one-command suite: BFCL + Ko-AgentBench + FunctionChat + tau2 at the tracked setting
 ├── serving/          # shared OpenAI-compatible Trida server + router + pool.sh (used by the tool-use benches)
 ├── bfcl_v4/          # Berkeley Function-Calling Leaderboard v4 (tool use)
 ├── functionchat/     # FunctionChat-Bench (Korean tool use; LLM-judge)
 ├── ko_agentbench/    # Ko-AgentBench (Korean agent, L1–L7; LLM-judge)
+├── gravityocr/       # GravityOCR OCR eval on docr-ko-eval: setup.sh once, then run.sh (OmniDocBench metrics)
 ├── workflow_evals/   # TypeSafe workflow decisions (saved references; no runtime LLM judge)
 ├── tau2/             # τ²-bench (multi-turn tool use w/ simulated user; pass^k)
 ├── swe_bench/        # agentic software-engineering benchmark (scaffold)
@@ -42,6 +44,10 @@ for the released remote-code checkpoint) behind `router.py` (round-robin + failo
 has a `register_*.sh` (build venvs), `run_eval.sh`, and a local (untracked, see `.gitignore`) `.sbatch`; see each dir's README. tau2 also
 uses an OpenRouter **user simulator**; its `--max-concurrency` maps parallel conversations onto the
 replica pool.
+
+To run all four tool-use benches against one checkpoint the way our agentic numbers are measured
+(SGLang replicas of `inference/zoro-1/serve.py`, presence penalty 1.5, full task sets, each benchmark's
+own simulator and judges through OpenRouter), use **`agentic/run_suite.sh`**; see [`agentic/README.md`](agentic/README.md).
 
 ## Benchmark catalog
 

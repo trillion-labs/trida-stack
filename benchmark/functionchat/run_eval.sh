@@ -5,6 +5,9 @@
 # Env knobs: NUM_GPUS (8), MODEL, PORT, BLOCK_SIZE, THRESHOLD, SUBSETS ("dialog singlecall common"),
 #            SAMPLE (small-run cap, optional), FCBENCH_DIR,
 #            FC_FRESH (1; set 0 to resume an interrupted run of the SAME checkpoint from its cache).
+# The whole script is one { } block, so bash reads all of it before running any of it: an edit or a git pull
+# during a run (they take hours) cannot make it run a mix of old and new lines.
+{
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -68,7 +71,7 @@ run_subset() {
         common)    ARGS=(common --input_path "$(maybe_limit FunctionChat-CallDecision.jsonl)") ;;
         *) echo "[run] unknown subset: $1"; return 1 ;;
     esac
-    echo "[run] === FunctionChat $1 ==="
+    echo "[run] === FunctionChat $1 (ckpt=${TRIDA_CKPT:-$CKPT} label=$SERVED) ==="
     ( cd "$FCBENCH_DIR" && "$FC_PY" evaluate.py "${ARGS[@]}" "${COMMON[@]}" )
 }
 
@@ -86,3 +89,5 @@ else
     echo "[run] WARNING: expected output dir not found: $SRC"
 fi
 echo "[run] done."
+exit 0
+}

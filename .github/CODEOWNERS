@@ -19,6 +19,10 @@
 /.github/dependabot.yml          @guks-trl @usik-luke-trl
 /.github/CODEOWNERS              @guks-trl @usik-luke-trl
 /tools/                          @guks-trl @usik-luke-trl
+# Scanner config would change what the advisory gates scan (the workflows refuse to run with one).
+/.syft*                          @guks-trl @usik-luke-trl
+/.grype*                         @guks-trl @usik-luke-trl
+/.gitattributes                  @guks-trl @usik-luke-trl
 
 # The fetch recipes and SGLang install paths (the two-stream kernels, and each model's sglang/ recipe).
 /train/block_gated_delta_rule/   @guks-trl @usik-luke-trl
@@ -26,3 +30,6 @@
 # GravityOCR's launcher: approved advisory exceptions rely on its EXTRA_ARGS allowlist, loopback rule
 # and admin key (docs/supply-chain/exceptions.md).
 /inference/gravityocr/serve.sh   @guks-trl @usik-luke-trl
+# The Mac engine copy, its lock and setup.sh: the same reviewers as the server env.
+/inference/gravityocr/mac/       @guks-trl @usik-luke-trl
+/inference/gravityocr/serve_mac.py  @guks-trl @usik-luke-trl

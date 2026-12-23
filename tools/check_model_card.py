@@ -4,8 +4,8 @@
 The repository makes claims about models it does not contain. Those claims drift
 silently: trillionlabs/Trida2.0-4B went public on 2026-09-19 and five files still told
 users to authenticate for two weeks, because nothing was watching. It was later renamed
-trillionlabs/Zoro, and the served default became the gated trillionlabs/Zoro-1, while this
-check still watched the old id.
+trillionlabs/Zoro, and the served default became trillionlabs/Zoro-1 (gated at first), while
+this check still watched the old id.
 
 For every model in MODELS, this compares its row in COMPLIANCE.md section 4b against
 Hugging Face's live metadata:
