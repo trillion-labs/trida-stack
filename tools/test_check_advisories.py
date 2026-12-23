@@ -26,3 +26,25 @@ def test_alias_exception_covers_same_advisory(tmp_path, monkeypatch):
     monkeypatch.setattr(gate, "load_exceptions", lambda: ({"alias": {}}, []))
     monkeypatch.setattr(sys, "argv", ["check_advisories", "--pip-audit", str(audit)])
     assert gate.main() == 0
+
+def _pip_audit(tmp_path, payload):
+    audit = tmp_path / "audit.json"
+    audit.write_text(json.dumps(payload))
+    return gate.findings_from_pip_audit(audit)
+
+
+def test_pip_audit_collects_id_and_aliases(tmp_path):
+    payload = {"dependencies": [{"name": "example", "vulns": [
+        {"id": "PYSEC-1", "aliases": ["CVE-1", "GHSA-1"]}]}]}
+    assert _pip_audit(tmp_path, payload) == [({"PYSEC-1", "CVE-1", "GHSA-1"}, "example")]
+
+
+def test_pip_audit_missing_name_and_aliases(tmp_path):
+    payload = {"dependencies": [{"vulns": [{"id": "PYSEC-2"}]}]}
+    assert _pip_audit(tmp_path, payload) == [({"PYSEC-2"}, "?")]
+
+
+def test_pip_audit_no_vulns_or_dependencies(tmp_path):
+    assert _pip_audit(tmp_path, {"dependencies": [{"name": "clean", "vulns": []}, {"name": "bare"}]}) == []
+    assert _pip_audit(tmp_path, {"dependencies": []}) == []
+    assert _pip_audit(tmp_path, {}) == []
