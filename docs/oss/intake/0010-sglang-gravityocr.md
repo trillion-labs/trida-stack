@@ -110,7 +110,8 @@ certifi), so that only the findings above remain.
    - Clients must be trusted even with a key. The server fetches `http(s)` image URLs and
      reads local image paths that a request names. `ocr_request.py` sends images as
      `data:` URLs only.
-2. **The exceptions above stay current.** They expire on 2026-12-31. Renewing them means
+2. **The exceptions above stay current.** They were re-read on 2026-12-23 against
+   SGLang v1.0.1 and expire between 2027-01-31 and 2027-06-30. Renewing them means
    re-reading each against the then-current SGLang releases.
 3. **Isolated environment.**
    - The server environment's exact pins come from SGLang's own `pyproject.toml`: torch

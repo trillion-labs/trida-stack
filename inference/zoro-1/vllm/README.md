@@ -82,7 +82,7 @@ the checkpoint and question formats.
 
 The lock captures the tested **Linux x86_64 / Python 3.12** environment. CI scans
 all its pinned packages. Luke approved a Linux-only `not_affected` exception for
-setuptools **GHSA-xmj3-9gf7-h52w**, with re-review on **2026-12-15**. It covers
+setuptools **GHSA-xmj3-9gf7-h52w**, with re-review on **2027-12-15**. It covers
 only the Windows legacy-install vulnerability; other advisories remain gated.
 See the [recorded scope and evidence](../../../docs/supply-chain/exceptions.md).
 
