@@ -336,6 +336,44 @@ def test_eval_summary_records_which_problems_ran():
     assert summary(0, None)["seed"] is None                                   # the full set
 
 
+def test_tokens_per_forward_without_after():
+    import eval as ev
+
+    result = ev.tokens_per_forward((100, 10, "old"), None)
+    assert result["tok_per_fwd"] is None
+
+
+def test_tokens_per_forward_without_before():
+    import eval as ev
+
+    result = ev.tokens_per_forward(None, (60, 10, "test"))
+    assert result["tok_per_fwd"] == 6.0
+    assert result["forwards"] == 10
+    assert result["committed_tokens"] == 60
+
+
+def test_tokens_per_forward_uses_counter_difference():
+    import eval as ev
+
+    result = ev.tokens_per_forward(
+        (100, 10, "old"),
+        (160, 20, "new")
+    )
+    assert result["tok_per_fwd"] == 6.0
+    assert result["forwards"] == 10
+    assert result["committed_tokens"] == 60
+
+
+def test_tokens_per_forward_when_counter_does_not_move():
+    import eval as ev
+
+    result = ev.tokens_per_forward(
+        (100, 10, "old"),
+        (100, 10, "new")
+    )
+    assert result["tok_per_fwd"] is None
+
+
 def main():
     import inspect
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
