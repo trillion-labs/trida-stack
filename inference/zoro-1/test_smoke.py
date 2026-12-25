@@ -336,6 +336,33 @@ def test_eval_summary_records_which_problems_ran():
     assert summary(0, None)["seed"] is None                                   # the full set
 
 
+def test_forward_counters_without_counters(tmp_path):
+    import eval as ev
+
+    log = tmp_path / "server.log"
+    assert ev.forward_counters(log) is None
+    log.write_text("Server started\nNo metrics yet\n")
+    assert ev.forward_counters(log) is None
+
+
+def test_forward_counters_vllm(tmp_path):
+    import eval as ev
+
+    log = tmp_path / "server.log"
+    log.write_text("Committed: 10 tokens, Denoising steps: 4\n"
+                   "Committed: 6 tokens, Denoising steps: 3\n")
+    assert ev.forward_counters(log) == (23, 7, "vLLM DiffusionDecoding counters (+1 bonus token per step)")
+
+
+def test_forward_counters_sglang(tmp_path):
+    import eval as ev
+
+    log = tmp_path / "server.log"
+    log.write_text("[HybridDiffusionSelfSpec] fwd=8, tok/fwd=1.25\n"
+                   "[HybridDiffusionSelfSpec] fwd=20, tok/fwd=2.5\n")
+    assert ev.forward_counters(log) == (50, 20, "SGLang HybridDiffusionSelfSpec stats")
+
+
 def test_tokens_per_forward_without_after():
     import eval as ev
 
