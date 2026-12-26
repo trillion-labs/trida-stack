@@ -1,26 +1,19 @@
-# 기간 검토 기록
+# Period review records
 
-스냅샷은 숫자고, 이 디렉터리는 **그 숫자를 보고 무엇을 하기로 했는지**입니다.
+A snapshot is a number. This directory records **what we decided to do after seeing that number**.
 
-측정만 쌓는 것과 측정이 결정을 바꾸는 것은 다릅니다. 한 기간이 끝날 때마다 파일
-하나를 추가하고, 세 가지를 적습니다 — **무엇을 쟀나 / 무엇을 발견했나 / 무엇을
-하기로 했나.** 바뀐 게 없으면 "바뀐 게 없다"고 적습니다. 그것도 결정입니다.
+Collecting measurements and letting a measurement change a decision are different things. Each time a period ends, add one file and write down three things: **what we saw, what we discovered, and what we decided to do. If nothing changed, write "nothing changed".** That is a decision too.
 
-| 파일 | 기간 |
-|---|---|
-| [`2026-W42.md`](2026-W42.md) | 2026-10-13 측정 |
-| [`2026-W44.md`](2026-W44.md) | 2026-10-26 측정 — 수정된 분류의 1기 |
-| [`2026-W51.md`](2026-W51.md) | 2026-12-14 측정 — 내부 명단을 고쳐 다시 계산 |
+| File | Period |
+| --- | --- |
+| [`2026-W42.md`](2026-W42.md) | 2026-10-13 measurement |
+| [`2026-W44.md`](2026-W44.md) | 2026-10-26 measurement, first period after the fix |
+| [`2026-W51.md`](2026-W51.md) | 2026-12-14 measurement, recalculated after fixing the internal roster |
 
-주간 워크플로는 스냅샷을 **PR로 올립니다.** 그 PR을 머지하기 전에 해당 기간의 검토
-기록을 같은 PR에 추가합니다 — 숫자만 들어오고 검토가 비는 상태를 만들지 않기 위해서고,
-그게 Lv3가 묻는 지점입니다.
+The weekly workflow **opens a pull request with the snapshot.** Before merging that pull request, add the review record for the period to the same pull request. This avoids a state where the numbers arrive and the review is empty, and that is the point Lv3 is asking about.
 
-## 주기
+## Cadence
 
-관찰 기간에는 **주간**입니다 (월요일 07:17 KST). 기간 이름은 실행 시점의 **KST 기준 ISO 주**입니다 —
-월요일 07:17 KST는 UTC로는 아직 일요일이라, UTC로 세면 지난주 이름이 붙어 같은 주가 두 번 생깁니다. 지표를 월 1회만 보면 수집이 잘못됐다는 걸 알아내는 데
-한 분기가 걸립니다. 90일 기준선이 생기고 목표를 정한 뒤에는 월간으로 내립니다.
+During the observation period it is **weekly** (Mondays at 07:17 KST). The period name is the **ISO week in KST at the time it runs**, because Monday 07:17 KST is still Sunday in UTC, and counting in UTC would give two runs the same week name. Looking at the metrics once a month would take a quarter to notice that collection had gone wrong. Once a 90 day baseline exists and the targets are set, it drops to monthly.
 
-스냅샷은 저장소 전체 이력에 대한 누적값입니다. 주기는 그 누적값을 **얼마나 자주
-적어두고 들여다보는지**만 정합니다.
+A snapshot is a cumulative value over the whole history of the repository. The cadence only decides **how often we write that cumulative value down and look at it**.
