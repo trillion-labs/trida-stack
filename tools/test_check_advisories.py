@@ -140,3 +140,30 @@ def test_expires_that_is_not_a_date_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(gate, "EXCEPTIONS", md)
     _, problems = gate.load_exceptions()
     assert any("expires" in p and "X-1" in p for p in problems), problems
+
+
+def test_findings_from_grype_collects_matches_related_ids_and_ignored(tmp_path):
+    report = tmp_path / "grype.json"
+    report.write_text(json.dumps({
+        "matches": [
+            {
+                "vulnerability": {"id": "GHSA-main-1"},
+                "artifact": {"name": "pkg-a"},
+                "relatedVulnerabilities": [{"id": "CVE-2026-0001"}, {"id": "PYSEC-2026-1"}],
+            }
+        ],
+        "ignoredMatches": [
+            {
+                "vulnerability": {"id": "GHSA-ign-2"},
+                "artifact": {"name": "pkg-b"},
+                "relatedVulnerabilities": [],
+            }
+        ],
+    }))
+    assert gate.findings_from_grype(report) == [
+        ({"GHSA-main-1", "CVE-2026-0001", "PYSEC-2026-1"}, "pkg-a"),
+        ({"GHSA-ign-2"}, "pkg-b"),
+    ]
+
+    report.write_text(json.dumps({"matches": [_match("GHSA-null-3")], "ignoredMatches": None}))
+    assert gate.findings_from_grype(report) == [({"GHSA-null-3"}, PKG)]
