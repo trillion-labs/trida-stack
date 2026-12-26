@@ -144,6 +144,33 @@ def test_legacy_model_imports_share_the_implementation():
     assert old_hybrid._cu_seqlens_from_seg is hybrid._cu_seqlens_from_seg
 
 
+def test_single_turn_keeps_empty_think_block_but_rejects_other_prefix_changes():
+    from train.data.text_sft_data import build_sample
+
+    # Like Qwen3.5, tokenize a double newline as one token distinct from a single newline.
+    def encode(text, add_special_tokens=False):
+        return list(map(ord, text.replace("\n\n", "\u2029")))
+
+    header = "2+2?<|im_start|>assistant\n"
+    response = "<think>\n\n</think>\n\n4<|im_end|>\n"
+    tok = SimpleNamespace(encode=encode, get_vocab=lambda: {})
+    ex = {"messages": [{"role": "user", "content": "2+2?"}, {"role": "assistant", "content": "4"}]}
+
+    def sample(prompt, answer=response):
+        tok.apply_chat_template = lambda msgs, add_generation_prompt, **kw: encode(
+            prompt if add_generation_prompt else header + answer
+        )
+        return build_sample(tok, ex)
+
+    prompt = header + "<think>\n"
+    s = sample(prompt)
+    assert s is not None
+    assert s["labels"].tolist() == [-100] * len(encode(header)) + encode(response)
+    assert sample("different " + prompt) is None
+    assert sample(header + "different") is None
+    assert sample(prompt, "<think>\n\nNot empty</think>\n\n4") is None
+
+
 @pytest.mark.parametrize('pack,multiturn,collator', [
     (False, False, 'TextSftCollator'),
     (False, True, 'MultiTurnTextSftCollator'),
