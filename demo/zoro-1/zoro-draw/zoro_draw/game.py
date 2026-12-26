@@ -48,11 +48,13 @@ def card_glosses(options: list[dict]) -> dict:
 
 
 class GameError(Exception):
+    """Raised when a player action is not allowed; the message is shown to the player."""
     pass
 
 
 @dataclass
 class Player:
+    """One player in a room, with their score and secret reconnect token."""
     id: str      # public: every player in the room sees it
     name: str
     score: int = 0
@@ -63,6 +65,7 @@ class Player:
 
 @dataclass
 class Settings:
+    """Room settings chosen by the host: mode, deck, rounds and phase timers."""
     mode: str = CLASSIC
     rounds: int = 3
     draw_secs: int = 60
@@ -125,6 +128,7 @@ class BaseRoom:
     kind = "base"
 
     def __init__(self, code: str, rng: random.Random | None = None):
+        """Create a room with this code, using rng for randomness when given."""
         self.code = code
         self.rng = rng or random.Random()
         self.players: dict[str, Player] = {}
@@ -163,6 +167,7 @@ class BaseRoom:
         return self.round == 0 and not any(p.connected for p in self.players.values())
 
     def leave(self, pid: str):
+        """Mark a player disconnected, handing the host role on if needed."""
         if pid in self.players:
             self.players[pid].connected = False
             if self.host == pid:
@@ -170,20 +175,25 @@ class BaseRoom:
         self.touch()
 
     def touch(self):
+        """Record activity in the room so idle rooms can be cleaned up."""
         self.last_active = time.time()
 
     def _host_only(self, pid):
+        """Raise GameError unless this player is the host."""
         if pid != self.host:
             raise GameError("Only the host can do that.")
 
     def _active(self, ids):
+        """The players who are currently connected."""
         return [i for i in ids if self.players[i].connected]
 
     # defaults for the server interface
     def advance(self):
+        """Move the room on when the current phase is complete."""
         pass
 
     def expire(self):
+        """Handle the phase timer running out."""
         pass
 
     def grace(self) -> float:
@@ -193,6 +203,7 @@ class BaseRoom:
         return False
 
     async def run_work(self, zoro):
+        """Run the room's background work with the judge."""
         pass
 
 
@@ -201,6 +212,7 @@ class Room(BaseRoom):
     kind = "draw"
 
     def __init__(self, code: str, rng: random.Random | None = None):
+        """Create a room with this code, using rng for randomness when given."""
         super().__init__(code, rng)
         self.settings = Settings()
         self.used: set[str] = set()
@@ -214,6 +226,7 @@ class Room(BaseRoom):
 
     # ---- server interface ---------------------------------------------------------------------------------
     def handle(self, pid, msg: dict):
+        """Handle one message from a player, dispatching on its type."""
         t = msg.get("t")
         if t == "settings":
             self.configure(pid, **{k: msg.get(k) for k in ("mode", "rounds", "draw_secs", "decoy_secs", "deck")})
@@ -229,12 +242,14 @@ class Room(BaseRoom):
             raise GameError("Unknown message.")  # the server broadcasts only after a message changed something
 
     def advance(self):
+        """Move the room on when the current phase is complete."""
         if self.phase == DRAWING and self.drawing_done():
             self.end_drawing()
         if self.phase == DECOYS and self.decoys_done():
             self.end_decoys()
 
     def expire(self):
+        """Handle the phase timer running out."""
         self.end_drawing() if self.phase == DRAWING else self.end_decoys()
 
     def grace(self) -> float:
@@ -244,10 +259,12 @@ class Room(BaseRoom):
         return self.phase == JUDGING
 
     async def run_work(self, zoro):
+        """Run the room's background work with the judge."""
         await self.run_judging(zoro)
 
     # ---- lobby --------------------------------------------------------------------------------------------
     def configure(self, pid, mode=None, rounds=None, draw_secs=None, decoy_secs=None, deck=None):
+        """Apply the host's room settings from a configure message."""
         self._host_only(pid)
         if self.phase not in (LOBBY, FINAL):
             raise GameError("Settings can only change between games.")
@@ -268,6 +285,7 @@ class Room(BaseRoom):
             s.deck = deck
 
     def start(self, pid):
+        """Start the game from the lobby, resetting scores and round state."""
         self._host_only(pid)
         if self.phase not in (LOBBY, FINAL):
             raise GameError("The game is already running.")
@@ -291,6 +309,7 @@ class Room(BaseRoom):
         return words
 
     def start_round(self):
+        """Begin the next round: choose the words and open the drawing phase."""
         self.round += 1
         self.participants = self._active(self.players)
         self.drawings, self.decoys, self.results, self.round_points = {}, {}, [], {}
@@ -308,6 +327,7 @@ class Room(BaseRoom):
 
     # ---- drawing ------------------------------------------------------------------------------------------
     def submit_drawing(self, pid, image):
+        """Store a player's drawing after checking it is a valid PNG data URL."""
         if self.phase != DRAWING:
             raise GameError("Drawing time is over.")
         if pid not in self.participants:
@@ -320,6 +340,7 @@ class Room(BaseRoom):
         return all(p in self.drawings for p in self._active(self.participants))
 
     def end_drawing(self):
+        """Close the drawing phase and move to decoys or judging."""
         if self.phase != DRAWING:
             return
         if self.settings.mode == DECOY and len(self.drawings) >= 1 and len(self.participants) >= 2:
@@ -330,6 +351,7 @@ class Room(BaseRoom):
 
     # ---- decoys -------------------------------------------------------------------------------------------
     def submit_decoy(self, pid, drawer, word):
+        """Record a player's decoy word for another player's drawing."""
         if self.phase != DECOYS:
             raise GameError("Decoy time is over.")
         if pid not in self.participants:
@@ -347,6 +369,7 @@ class Room(BaseRoom):
         return True
 
     def end_decoys(self):
+        """Close the decoys phase and start judging."""
         if self.phase == DECOYS:
             self.phase, self.deadline = JUDGING, None
 
@@ -400,9 +423,11 @@ class Room(BaseRoom):
         self.apply(jobs, verdicts)
 
     def apply(self, jobs: list[dict], verdicts: list[Verdict]):
+        """Score one drawing from its verdict and record the reveal entry."""
         points: dict[str, int] = {}
 
         def add(pid, n):
+            """Add points to a player and note the reason in their breakdown."""
             points[pid] = points.get(pid, 0) + n
 
         results = []
@@ -444,6 +469,7 @@ class Room(BaseRoom):
         self.phase, self.deadline = REVEAL, None
 
     def next(self, pid):
+        """Move from the reveal to the next round or the final standings."""
         self._host_only(pid)
         if self.phase != REVEAL:
             raise GameError("Nothing to advance.")
