@@ -53,6 +53,7 @@ SLA_BUSINESS_DAYS = 2
 
 
 def gh(path: str, params: dict | None = None) -> list | dict:
+    """Call the GitHub API and return the decoded JSON response."""
     url = f"{API}{path}"
     if params:
         url += "?" + urllib.parse.urlencode(params)
@@ -66,6 +67,7 @@ def gh(path: str, params: dict | None = None) -> list | dict:
 
 
 def paginate(path: str, params: dict | None = None) -> list:
+    """Fetch every page of a list endpoint and return the combined items."""
     out, page = [], 1
     while True:
         batch = gh(path, {**(params or {}), "per_page": 100, "page": page})
@@ -81,12 +83,14 @@ def paginate(path: str, params: dict | None = None) -> list:
 
 
 def is_bot(user: dict | None) -> bool:
+    """Return True when the account is a bot rather than a person."""
     if not user:
         return True
     return user.get("type") == "Bot" or user.get("login", "").endswith("[bot]")
 
 
 def parse(ts: str | None) -> dt.datetime | None:
+    """Parse an ISO 8601 timestamp, or return None when it is missing."""
     return dt.datetime.fromisoformat(ts.replace("Z", "+00:00")) if ts else None
 
 
@@ -155,6 +159,7 @@ def default_period(now: dt.datetime) -> str:
 
 
 def main() -> int:
+    """Collect the metrics for one period and write the snapshot file."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", default=os.environ.get("METRICS_REPO", DEFAULT_REPO))
     ap.add_argument("--period", default=None,
