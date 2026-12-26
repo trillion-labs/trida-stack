@@ -82,6 +82,7 @@ class Judge:
 
     def __init__(self, url: str | None = None, model: str = "zoro-1", concurrency: int = 4,
                  timeout: float = 90.0, mock: bool = False):
+        """Set up the client for the model server, or a mock judge when mock is set."""
         self.url = (url or "").rstrip("/")
         self.model = model
         self.mock = mock or not self.url
@@ -95,6 +96,7 @@ class Judge:
         return "mock" if self.mock else "zoro-1"
 
     async def health(self) -> dict:
+        """Report whether the model server is reachable, with the model name and any error."""
         if self.mock:
             return {"ok": True, "mode": "mock"}
         try:
