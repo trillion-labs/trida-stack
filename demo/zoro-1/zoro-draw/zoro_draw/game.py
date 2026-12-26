@@ -74,6 +74,7 @@ class Settings:
 
 
 def clean_name(name) -> str:
+    """Trim a player name, collapse its whitespace and cap its length."""
     name = re.sub(r"\s+", " ", str(name or "")).strip()[:16]
     if not name:
         raise GameError("Pick a name.")
@@ -84,6 +85,7 @@ MAX_WORD = 40   # long enough for the longest 속담 card
 
 
 def clean_word(word) -> str:
+    """Normalise a decoy word: trim it, collapse whitespace and lowercase it."""
     word = re.sub(r"\s+", " ", str(word or "")).strip().lower()[:MAX_WORD]
     if not word:
         raise GameError("Write a word.")
@@ -158,6 +160,7 @@ class BaseRoom:
         return p
 
     def _by_token(self, token) -> Player | None:
+        """Return the player holding this reconnect token, or None."""
         if not isinstance(token, str) or not token:
             return None
         return next((p for p in self.players.values() if secrets.compare_digest(p.token, token)), None)
@@ -197,9 +200,11 @@ class BaseRoom:
         pass
 
     def grace(self) -> float:
+        """Seconds to wait after the deadline before expiring the phase."""
         return 1.5
 
     def needs_work(self) -> bool:
+        """Whether the room has background work for the server to run."""
         return False
 
     async def run_work(self, zoro):
@@ -253,9 +258,11 @@ class Room(BaseRoom):
         self.end_drawing() if self.phase == DRAWING else self.end_decoys()
 
     def grace(self) -> float:
+        """Seconds to wait after the deadline before expiring the phase."""
         return 2.5 if self.phase == DRAWING else 1.5
 
     def needs_work(self) -> bool:
+        """Whether the room has background work for the server to run."""
         return self.phase == JUDGING
 
     async def run_work(self, zoro):
@@ -296,6 +303,7 @@ class Room(BaseRoom):
         self.start_round()
 
     def _pick(self, n: int) -> list[str]:
+        """Pick count words from the deck without repeating words from this game."""
         deck = self.settings.deck
         if deck == "mix":   # one deck per round, so a round's cards and decoys come from the same deck
             deck = self.rng.choice(list(DECKS))
@@ -337,6 +345,7 @@ class Room(BaseRoom):
         self.touch()
 
     def drawing_done(self) -> bool:
+        """Whether every active player has submitted a drawing."""
         return all(p in self.drawings for p in self._active(self.participants))
 
     def end_drawing(self):
@@ -362,6 +371,7 @@ class Room(BaseRoom):
         self.touch()
 
     def decoys_done(self) -> bool:
+        """Whether every active player has written all their decoys."""
         for pid in self._active(self.participants):
             mine = self.decoys.get(pid, {})
             if any(d not in mine for d in self.drawings if d != pid):
