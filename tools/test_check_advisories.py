@@ -125,6 +125,39 @@ def test_a_missing_or_empty_report_fails(tmp_path):
         assert "no report" in r.stdout + r.stderr
 
 
+def test_grype_handles_null_matches_and_related_vulnerabilities(tmp_path):
+    report = tmp_path / "grype.json"
+    report.write_text(json.dumps({"matches": None, "ignoredMatches": None}))
+    assert gate.findings_from_grype(report) == []
+
+    report.write_text(json.dumps({
+        "matches": [
+            {
+                "vulnerability": {"id": "GHSA-null-rel"},
+                "artifact": {"name": PKG},
+                "relatedVulnerabilities": None,
+            }
+        ],
+    }))
+    assert gate.findings_from_grype(report) == [({"GHSA-null-rel"}, PKG)]
+
+
+def test_expires_timestamp_fails_validation(tmp_path, monkeypatch):
+    md = tmp_path / "exceptions.md"
+    md.write_text("""```yaml
+- id: X-2
+  component: example
+  status: not_affected
+  reason: r
+  approver: a
+  expires: 2027-03-31T00:00:00Z
+```
+""")
+    monkeypatch.setattr(gate, "EXCEPTIONS", md)
+    _, problems = gate.load_exceptions()
+    assert any("expires" in p and "X-2" in p for p in problems), problems
+
+
 def test_expires_that_is_not_a_date_fails(tmp_path, monkeypatch):
     # A quoted date is a string, which the expiry check used to skip: it never expired.
     md = tmp_path / "exceptions.md"
