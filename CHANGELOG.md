@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The training/eval stack pins torch 2.13.0 (was 2.11.0). It fixes PYSEC-2025-194 there and lifts 2.11's
+  `setuptools<82` cap, so `requirements-lock.txt` takes setuptools 84.2.1 (GHSA-xmj3-9gf7-h52w, PYSEC-2026-3447).
+  torch 2.13 has no cu128 wheel: on a CUDA 12 driver install the cu129 build (`requirements.txt` has the command).
+  causal-conv1d has no prebuilt wheel for torch 2.13: rebuild it without uv's cache, since a build made for 2.11
+  fails to import. GravityOCR's server env (torch 2.9.1) and the benchmark serving venvs (2.11) keep their own pins.
 - The training/eval stack pins transformers 5.10.1 (was `>=4.57,<5`). 4.x cannot load Qwen3.5, the trainer's default
   model; 5.13 and later break the trainer, so the pin is exact, and CI now installs it instead of the newest release.
   This also moves `huggingface_hub` to 1.x. To run Trida-7B-Preview (`trust_remote_code`), use the benchmark serving
@@ -36,8 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   4.2.1 and later, which the advisory floors need, have no 3.10 release, so `pip install -r requirements.txt`
   already failed on 3.10. CI runs 3.11. `requirements-lock.txt` is regenerated for 3.11 from the existing pins: it
   drops the 3.10 backports (`async-timeout`, `exceptiongroup`), adds `pillow`, which `requirements.txt` declared
-  but the lock missed, and pins setuptools 81.0.0, since torch 2.11.0 requires `setuptools<82` (the 84.1.0 pin
-  from #77 could not be installed alongside it). Environments with their own pins stay on 3.10: the
+  but the lock missed, and pinned setuptools 81.0.0 until the torch 2.13.0 entry above, since torch 2.11.0
+  requires `setuptools<82` (the 84.1.0 pin from #77 could not be installed alongside it). Environments with their own pins stay on 3.10: the
   HybridDiffusion SGLang backend venv, the GravityOCR scoring venv and Ko-AgentBench's venv.
 - `tools/check_advisories.py` fails when a report it is given is missing or empty: on 3.10 the root and
   `inference/zoro-1` pip-audit scans could not resolve and wrote none, which the gate read as clean. An
