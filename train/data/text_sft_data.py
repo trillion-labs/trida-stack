@@ -249,12 +249,17 @@ def build_sample(tokenizer, example, keep_all_reasoning=False):
 
     if not full or len(prompt) >= len(full):
         return None
-    # Prefix stability: the response-label boundary at len(prompt) is only valid if the prompt
-    # render is an exact token prefix of the full render. Chat templates aren't guaranteed
-    # prefix-stable (thinking tokens, whitespace normalization, tool interleaving); if it isn't,
-    # drop the sample rather than silently supervise prompt tokens / hide response tokens.
     if full[: len(prompt)] != prompt:
-        return None
+        # Qwen's generation prompt ends in <think>\n, but an empty think block has a
+        # single \n\n token. Supervise that whole block as in multi-turn training.
+        # Require an exact prefix everywhere else, including all earlier turns.
+        opening = tokenizer.encode("<think>\n", add_special_tokens=False)
+        if not opening or len(prompt) <= len(opening) or prompt[-len(opening):] != opening:
+            return None
+        prompt = prompt[:-len(opening)]
+        empty = tokenizer.encode("<think>\n\n</think>", add_special_tokens=False)
+        if not empty or full[: len(prompt) + len(empty)] != prompt + empty:
+            return None
     ids = torch.tensor(full, dtype=torch.long)
     labels = ids.clone()
     labels[: len(prompt)] = -100
