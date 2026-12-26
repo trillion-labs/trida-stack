@@ -149,7 +149,7 @@ checkpoint. Details: [`train/README.md`](train/README.md#images-vision-language-
 
 ---
 
-## Quickstart
+## Quick start
 
 ### Tutorials
 
