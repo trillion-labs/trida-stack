@@ -6,7 +6,7 @@ harnesses (scaffolds here).
 
 ## Layout
 
-```
+```text
 benchmark/
 ├── tasks/            # Trida lm-eval task YAMLs (gsm8k-trida)
 ├── agentic/          # one-command suite: BFCL + Ko-AgentBench + FunctionChat + tau2 at the tracked setting
