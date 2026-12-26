@@ -41,6 +41,7 @@ MAX_IMAGE_PIXELS = 448 * 448  # the model's image cap; the client already sends 
 
 @dataclass
 class Verdict:
+    """The outcome of judging one drawing: word probabilities, writing probability, timing and error."""
     probs: dict[str, float] = field(default_factory=dict)  # candidate word -> probability (sums to ~1)
     text_p: float = 0.0                                     # P(the drawing contains writing)
     ms: int = 0
@@ -48,6 +49,7 @@ class Verdict:
 
 
 def systemone_body(model: str, image: str, candidates: list[str], glosses: dict | None = None) -> dict:
+    """Build the System One request body asking which candidate word a drawing shows and whether it contains writing."""
     return {
         "model": model,
         "state": {"game": STATE},
@@ -62,6 +64,7 @@ def systemone_body(model: str, image: str, candidates: list[str], glosses: dict 
 
 
 def parse_response(data: dict, candidates: list[str]) -> Verdict:
+    """Turn a System One response into a Verdict, keeping only the candidate words and clamping probabilities to 0 to 1."""
     answers = data.get("answers") or {}
     guess = answers.get("guess") or {}
     raw = guess.get("probabilities") or {}
@@ -124,6 +127,7 @@ class Judge:
         return v
 
     async def aclose(self):
+        """Close the HTTP client and release its connections."""
         if self.client:
             await self.client.aclose()
 
