@@ -125,11 +125,18 @@ def test_a_missing_or_empty_report_fails(tmp_path):
         assert "no report" in r.stdout + r.stderr
 
 
-def test_grype_handles_null_matches_and_related_vulnerabilities(tmp_path):
-    report = tmp_path / "grype.json"
-    report.write_text(json.dumps({"matches": None, "ignoredMatches": None}))
-    assert gate.findings_from_grype(report) == []
+def test_a_grype_report_without_a_matches_list_fails(tmp_path):
+    # grype writes "matches": [] for a clean scan, so null or no key at all is not a clean scan.
+    for report in ({"matches": None}, {}):
+        r = _run(tmp_path, report)
+        assert r.returncode != 0, (report, r.stdout)
+        assert "no 'matches' list" in r.stdout + r.stderr
+    r = _run(tmp_path, {"matches": []})
+    assert "no 'matches' list" not in r.stdout + r.stderr
 
+
+def test_grype_handles_null_related_vulnerabilities(tmp_path):
+    report = tmp_path / "grype.json"
     report.write_text(json.dumps({
         "matches": [
             {

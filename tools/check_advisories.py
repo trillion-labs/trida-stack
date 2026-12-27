@@ -10,6 +10,7 @@ Fails when:
   * an entry's `expires` date has passed, or is not a date
   * an entry is missing a required field
   * a report path it is given is missing or empty (a scan that could not run is not a clean scan)
+  * a grype report has no `matches` list (a clean scan writes an empty one)
 
 Usage:
     python tools/check_advisories.py --pip-audit audit.json
@@ -102,10 +103,12 @@ def findings_from_pip_audit(path: pathlib.Path) -> list[tuple[set[str], str]]:
 
 def findings_from_grype(path: pathlib.Path) -> list[tuple[set[str], str]]:
     data = json.loads(path.read_text())
+    if not isinstance(data.get("matches"), list):
+        sys.exit(f"FAIL: {path} has no 'matches' list. grype writes an empty list for a clean scan.")
     out = []
     # ignoredMatches too: a .grype.yaml `ignore:` rule must not be a second, unreviewed
     # exception list. Suppressions live in exceptions.md, with a reason and an expiry.
-    for match in (data.get("matches") or []) + (data.get("ignoredMatches") or []):
+    for match in data["matches"] + (data.get("ignoredMatches") or []):
         vuln = match.get("vulnerability", {})
         name = match.get("artifact", {}).get("name", "?")
         ids = {vuln.get("id", "?")}
