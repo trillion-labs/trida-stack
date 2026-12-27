@@ -63,7 +63,7 @@ def load_exceptions() -> tuple[dict, list[str]]:
             if not e.get(field):
                 problems.append(f"{eid}: missing required field '{field}'")
         expires = e.get("expires")
-        if expires and not isinstance(expires, dt.date):
+        if expires and (not isinstance(expires, dt.date) or isinstance(expires, dt.datetime)):
             # A quoted date loads as a string, which the check below would skip forever.
             problems.append(f"{eid}: expires must be an unquoted YYYY-MM-DD date, got {expires!r}")
         elif isinstance(expires, dt.date) and expires < today:
@@ -105,11 +105,11 @@ def findings_from_grype(path: pathlib.Path) -> list[tuple[set[str], str]]:
     out = []
     # ignoredMatches too: a .grype.yaml `ignore:` rule must not be a second, unreviewed
     # exception list. Suppressions live in exceptions.md, with a reason and an expiry.
-    for match in data.get("matches", []) + (data.get("ignoredMatches") or []):
+    for match in (data.get("matches") or []) + (data.get("ignoredMatches") or []):
         vuln = match.get("vulnerability", {})
         name = match.get("artifact", {}).get("name", "?")
         ids = {vuln.get("id", "?")}
-        ids.update(rel.get("id", "?") for rel in match.get("relatedVulnerabilities", []))
+        ids.update(rel.get("id", "?") for rel in (match.get("relatedVulnerabilities") or []))
         out.append((ids, name))
     return out
 
