@@ -37,7 +37,7 @@
 #
 # The patch and serve.sh were validated on x86_64 Linux, H100 (sm_90), NVIDIA driver 570 (CUDA 12.8),
 # in the environment frozen in the GravityOCR repository. requirements-lock.txt raises 11 transitive
-# pins above that freeze for security fixes. A fresh run of this script with it (2026-10-30) gave the
+# pins above that freeze for security fixes. A fresh run of this script with it (2026-11-12) gave the
 # same greedy outputs as that freeze on 100 OCR crops, in self-spec and causal mode.
 # The lock was generated with uv 0.11.27.
 set -euo pipefail
