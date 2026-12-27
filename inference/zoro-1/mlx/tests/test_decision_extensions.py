@@ -228,7 +228,7 @@ def test_loader_refuses_oversized_views_and_odd_zips(tmp_path):
 
 @pytest.mark.parametrize("budget", [0, True, 4097, 8193])
 def test_reasoning_budget_obeys_server_cap(decider, budget):
-    with pytest.raises(decide_request.RequestError, match="between 1 and 4096"):
+    with pytest.raises(decide_request.RequestError, match="from 1 to 4096"):
         decider.decide(REQ, reasoning=True, max_reasoning_tokens=budget)
 
 
