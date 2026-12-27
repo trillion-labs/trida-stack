@@ -49,6 +49,16 @@ def test_bad_tool_call_min_prob_is_a_400(checkpoint):
         assert e.value.code == 400
 
 
+def test_huge_sampling_numbers_are_400_before_streaming_and_zero_top_p_uses_default(checkpoint):
+    with server(checkpoint) as (base, _):
+        for bad in ({"temperature": 10**400}, {"top_p": 10**400}, {"top_p": -0.1}):
+            with pytest.raises(urllib.error.HTTPError) as e:
+                post(base + "/chat/completions", {**CHAT, "stream": True, **bad})
+            assert e.value.code == 400
+        r = post(base + "/chat/completions", {**CHAT, "top_k": 0, "top_p": 0.0})
+        assert r["choices"][0]["message"]["content"] is not None
+
+
 def test_logging_failure_never_breaks_a_request(checkpoint, tmp_path):
     blocker = tmp_path / "logs"
     blocker.write_text("a file where the log directory should be")

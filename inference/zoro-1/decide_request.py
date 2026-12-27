@@ -244,12 +244,33 @@ def _question(qid, q):
     return Question(qid, t, render(q.get("instructions")), opts, keys)
 
 
+def is_finite_number(v) -> bool:
+    """True for finite int/float (excluding bool); catches OverflowError on huge Python ints."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return False
+    try:
+        return math.isfinite(v)
+    except OverflowError:
+        return False
+
+
+def short_repr(v, limit: int = 80) -> str:
+    """Safe repr for error messages: avoids Python's 4300-digit int->str ValueError and huge echoes."""
+    if isinstance(v, int) and not isinstance(v, bool) and v.bit_length() > 100:
+        return f"<{v.bit_length()}-bit int>"
+    try:
+        text = repr(v)
+    except ValueError:
+        return f"<{type(v).__name__}>"
+    return text if len(text) <= limit else text[: limit - 3] + "..."
+
+
 def _pixels(req, key, default):
     v = req.get(key)
     if v is None:
         return default
     if not isinstance(v, int) or isinstance(v, bool) or v <= 0:
-        raise RequestError(f"{key}: must be a positive integer number of pixels, got {v!r}")
+        raise RequestError(f"{key}: must be a positive integer number of pixels, got {short_repr(v)}")
     return v
 
 
@@ -396,22 +417,19 @@ def systemone_request(body, extensions=(), auto_reasoning=False, *, reasoning_to
 def systemone_options(options, auto_reasoning=False, *, reasoning_token_limit=DEFAULT_REASONING_TOKEN_LIMIT):
     """Check the extension values both servers take, so a request means the same on each; null means unset.
     `reasoning: "auto"` only where the server supports it (auto_reasoning)."""
-    def number(v):
-        return not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v)
-
     reasoning = options.get("reasoning")
     if reasoning is not None and not isinstance(reasoning, bool) and not (auto_reasoning and reasoning == "auto"):
         allowed = 'true, false or "auto"' if auto_reasoning else "true or false (this server has no \"auto\")"
-        raise RequestError(f"'reasoning' must be {allowed}, got {reasoning!r}")
+        raise RequestError(f"'reasoning' must be {allowed}, got {short_repr(reasoning)}")
     budget = options.get("max_reasoning_tokens")
     if budget is not None and (type(budget) is not int or not 1 <= budget <= reasoning_token_limit):
-        raise RequestError(f"'max_reasoning_tokens' must be an integer from 1 to {reasoning_token_limit}, got {budget!r}")
+        raise RequestError(f"'max_reasoning_tokens' must be an integer from 1 to {reasoning_token_limit}, got {short_repr(budget)}")
     temperature = options.get("temperature")
-    if temperature is not None and not (number(temperature) and temperature > 0):
-        raise RequestError(f"'temperature' must be a finite number above 0, got {temperature!r}")
+    if temperature is not None and not (is_finite_number(temperature) and temperature > 0):
+        raise RequestError(f"'temperature' must be a finite number above 0, got {short_repr(temperature)}")
     threshold = options.get("threshold")
-    if threshold is not None and not (number(threshold) and 0 <= threshold <= 1):
-        raise RequestError(f"'threshold' must be a number from 0 to 1, got {threshold!r}")
+    if threshold is not None and not (is_finite_number(threshold) and 0 <= threshold <= 1):
+        raise RequestError(f"'threshold' must be a number from 0 to 1, got {short_repr(threshold)}")
     return {k: v for k, v in options.items() if v is not None}
 
 

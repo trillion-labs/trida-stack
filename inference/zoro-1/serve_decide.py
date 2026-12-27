@@ -27,7 +27,6 @@ its serving temperatures. Generation here is causal decoding; the two-stream dec
 import argparse
 import asyncio
 import json
-import math
 import os
 import re
 import time
@@ -145,18 +144,13 @@ class TurnSplitter:
 def _num(body, key, default, cast):
     """An optional numeric field: missing or null -> default (OpenAI clients send null for unset), else cast; a value
     that is not a number is the caller's error (400), not the server's."""
+    from decide_request import is_finite_number, short_repr
     v = body.get(key)
     if v is None:
         return default
-    finite = False
-    if not isinstance(v, bool) and isinstance(v, (int, float)):
-        try:
-            finite = math.isfinite(v)
-        except OverflowError:
-            finite = False
-    if not finite or (cast is int and v != int(v)):
+    if not is_finite_number(v) or (cast is int and v != int(v)):
         from fastapi import HTTPException
-        raise HTTPException(400, f"{key} must be {'an integer' if cast is int else 'a number'}, got {v!r}")
+        raise HTTPException(400, f"{key} must be {'an integer' if cast is int else 'a number'}, got {short_repr(v)}")
     return cast(v)
 
 
@@ -237,8 +231,9 @@ def create_app(engine, cancel_disconnected_decisions=False):
             raise HTTPException(400, "body must be {\"request\": {...}, \"reasoning\"?: bool, \"temperature\"?: float, \"max_reasoning_tokens\"?: int (within server reasoning-token-limit; default server cap)}")
         try:
             budget = _num(body, "max_reasoning_tokens", None, int)
+            temp = _num(body, "temperature", None, float)
             # Images use the shared request contract; server file paths are not accepted.
-            work = engine.adecide(body["request"], None, body.get("temperature"), bool(body.get("reasoning")),
+            work = engine.adecide(body["request"], None, temp, bool(body.get("reasoning")),
                                    max_reasoning_tokens=budget)
             return await _while_connected(work, http_request) if cancel_disconnected_decisions else await work
         except RequestError as e:
