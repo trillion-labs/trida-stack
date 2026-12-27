@@ -130,7 +130,7 @@ class DecideEngine:
         self.reasoning_token_limit = reasoning_token_limit
         self.tok = AutoTokenizer.from_pretrained(ckpt)
         self.proc = load_image_processor(ckpt)
-        saved = torch.load(head_file(ckpt), map_location="cpu")
+        saved = torch.load(head_file(ckpt), map_location="cpu", weights_only=True)
         self.head = PointerHead(saved["head"]["q.weight"].shape[1], saved["head_dim"]).eval()
         self.head.load_state_dict(saved["head"])
         self.text_T, self.image_T = serving_temperatures(ckpt)

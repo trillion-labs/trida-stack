@@ -44,7 +44,7 @@ def build_model(args):
     heads = [os.path.join(model_source, n) for n in ("decision_head.pt", "jev_head.pt")]   # released / trained name
     head_init = next((h for h in heads if os.path.exists(h)), heads[1])
     if getattr(model, "decision_head", None) is not None and os.path.exists(head_init):   # continue from a Decision checkpoint
-        saved = torch.load(head_init, map_location="cpu")
+        saved = torch.load(head_init, map_location="cpu", weights_only=True)
         if saved["head_dim"] != args.decision_head_dim:
             raise ValueError(f"{head_init} has head_dim {saved['head_dim']}, --decision_head_dim is {args.decision_head_dim}")
         model.decision_head.load_state_dict(saved["head"])

@@ -23,7 +23,7 @@ def build(gc, attn_impl="flex_attention"):
     m = HFBlockDiffusionHybrid(model_id=f"{S}/tiny", bd_size=8, dtype=torch.float32, ar_loss_weight=0.1, full_mask=True,
                                grad_checkpoint=gc, linear_block_mode="bidirectional", require_kernels=False, decision_head_dim=256,
                                attn_impl=attn_impl)
-    m.decision_head.load_state_dict(torch.load(f"{S}/tiny_head.pt"))
+    m.decision_head.load_state_dict(torch.load(f"{S}/tiny_head.pt", weights_only=True))
     return m
 m = build(False).eval()
 P = json.load(open(f"{S}/kev_probs.json"))
