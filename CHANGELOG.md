@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Decision `usage` now has one definition on both servers: `input_tokens` counts the shared state once (including
+  image tokens), each question's branch, and the reasoning prompt when reasoning runs; `output_tokens` counts the
+  reasoning tokens the engine generated.
 - The training/eval stack pins transformers 5.10.1 (was `>=4.57,<5`). 4.x cannot load Qwen3.5, the trainer's default
   model; 5.13 and later break the trainer, so the pin is exact, and CI now installs it instead of the newest release.
   This also moves `huggingface_hub` to 1.x. To run Trida-7B-Preview (`trust_remote_code`), use the benchmark serving

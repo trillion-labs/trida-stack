@@ -8,7 +8,8 @@ import pytest
 import torch
 
 from decide_engine import PointerHead, prefix_prompts, to_answer
-from decide_request import MAX_STATE, SPECIAL, VISION, RequestError, fit_reasoning, parse, prompt, with_reasoning
+from decide_request import (MAX_STATE, SPECIAL, VISION, RequestError, fit_reasoning, parse, prompt, rows_tokens,
+                            with_reasoning)
 from serve_decide import TurnSplitter, split_turn
 
 
@@ -59,6 +60,21 @@ def test_encode_rows_point_at_option_ends_and_decide():
     for row in enc.rows:
         assert all(row["ids"][p] == o_end for p in row["opts"])
         assert row["ids"][row["decide"]] == decide and row["decide"] == len(row["ids"]) - 1
+
+
+def test_rows_tokens_counts_the_shared_state_once():
+    tok = CharTok()
+    rows = parse(REQ).encode(tok).rows
+    state = rows[0]["ids"][:rows[0]["state_tokens"]]
+    assert len(rows) == 2 and state
+    assert all(row["state_tokens"] == len(state) and row["ids"][:len(state)] == state for row in rows)
+    assert rows_tokens(rows) == len(state) + sum(len(row["ids"]) - len(state) for row in rows)
+    assert rows_tokens(rows) < sum(len(row["ids"]) for row in rows)
+    image_rows = parse(REQ).encode_rows(tok, 400)
+    assert image_rows[0]["state_tokens"] == rows[0]["state_tokens"] + 402   # 400 pads + vision start/end
+    assert rows_tokens(image_rows) == rows_tokens(rows) + 402
+    assert rows_tokens([{"ids": [1, 2]}, {"ids": [1, 2, 3]}]) == 5   # rows without state_tokens keep the old sum
+    assert rows_tokens([]) == 0
 
 
 def test_control_tokens_in_user_text_are_neutralised():
@@ -354,7 +370,8 @@ def test_decide_rows_match_the_jev_encoder():
         labelled = {**req, "questions": {k: {**q, "label": first[q["type"]](q)} for k, q in req["questions"].items()}}
         want = jev.encode_rows(CharTok(), jev.materialize(labelled), **jev.training_context(MAX_STATE))
         got = parse(req).encode(CharTok()).rows
-        assert got == [{k: r[k] for k in ("ids", "decide", "opts")} for r in want]
+        keep = ("ids", "decide", "opts")
+        assert [{k: r[k] for k in keep} for r in got] == [{k: r[k] for k in keep} for r in want]
 
 
 TURNS = [
@@ -563,7 +580,8 @@ def test_decide_exposes_real_reasoning_finish_status(finish, endpoint):
     body = response.json()
     assert body["reasoning"] == "Check it."
     assert body["usage"]["output_tokens"] == 3
-    assert body["usage"]["input_tokens"] > 0
+    scored = REQ if finish != "stop" else with_reasoning(REQ, "Check it.")
+    assert body["usage"]["input_tokens"] == rows_tokens(parse(scored).encode(engine.tok).rows) + len("prompt")
     reported = finish or "unknown"   # no finish reported counts as unfinished too
     assert body["reasoning_stats"]["finish_reason"] == reported
     if finish != "stop":   # an abort leaves the reasoning as unfinished as running out of budget
@@ -572,6 +590,15 @@ def test_decide_exposes_real_reasoning_finish_status(finish, endpoint):
     else:
         assert "cut" not in body and body["answers_source"] == "reasoned"
     assert set(body["answers"]) == set(REQ["questions"])
+
+
+def test_decide_usage_counts_state_once_without_reasoning():
+    import asyncio
+    engine = _reasoning_engine()
+    result = asyncio.run(engine.adecide(REQ))
+    rows = parse(REQ).encode(engine.tok).rows
+    assert result["usage"] == {"input_tokens": rows_tokens(rows), "output_tokens": 0}
+    assert result["usage"]["input_tokens"] < sum(len(row["ids"]) for row in rows)
 
 
 @pytest.mark.parametrize("image_tokens", [0, 400])

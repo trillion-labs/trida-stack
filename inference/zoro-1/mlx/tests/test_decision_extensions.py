@@ -105,6 +105,29 @@ def test_reasoning_without_usable_state_returns_direct_answers(decider, monkeypa
         assert result["reasoning_trimmed"] is True
 
 
+def test_usage_counts_state_once_and_reasoning_prompt(decider, monkeypatch):
+    tok = decider.engine.tokenizer
+    rows = decide_request.parse(REQ).encode_rows(tok)
+    direct = decider.decide(REQ)
+    assert direct["usage"] == {"input_tokens": decide_request.rows_tokens(rows), "output_tokens": 0}
+    assert direct["usage"]["input_tokens"] < sum(len(row["ids"]) for row in rows)
+    monkeypatch.setattr(decider, "think", lambda *a, **k: {
+        "text": "IT handles printers", "ended": "complete",
+        "stats": {"finish_reason": "stop", "prompt_tokens": 17, "new_tokens": 4}})
+    reasoned = decider.decide(REQ, reasoning=True)
+    reasoned_rows = decide_request.parse(
+        decide_request.with_reasoning(REQ, "IT handles printers")).encode_rows(tok)
+    assert reasoned["usage"] == {
+        "input_tokens": decide_request.rows_tokens(reasoned_rows) + 17, "output_tokens": 4}
+    assert reasoned["direct"]["usage"]["input_tokens"] == decide_request.rows_tokens(rows)
+    monkeypatch.setattr(decider, "think", lambda *a, **k: {
+        "text": "", "ended": "budget",
+        "stats": {"finish_reason": "length", "prompt_tokens": 9, "new_tokens": 2}})
+    cut = decider.decide(REQ, reasoning=True)
+    assert cut["cut"] == "length"
+    assert cut["usage"] == {"input_tokens": decide_request.rows_tokens(rows) + 9, "output_tokens": 2}
+
+
 def test_long_reasoning_keeps_conclusion(decider):
     text = " ".join(f"step{i} checks the jam" for i in range(3000)) + " so: facilities"
     fitted = decider.fit_reasoning(REQ, text)

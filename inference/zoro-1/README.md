@@ -158,7 +158,9 @@ curl -s localhost:30001/v1/systemone -H 'content-type: application/json' -d '{
   against this server.
   - `model` is required, as in System One; any name is accepted and the response names the served model
     (the checkpoint directory's basename on `serve_decide.py`, and its lowercased basename on MLX unless overridden).
-  - `usage.input_tokens` counts the decision-row tokens scored and `usage.output_tokens` the reasoning generated.
+  - `usage.input_tokens` counts the state once (including its image tokens), plus each question's branch, plus the
+    reasoning prompt when `reasoning` runs; `usage.output_tokens` counts the reasoning tokens generated. The CUDA
+    and MLX servers use the same definition.
   - Validation errors return 422 with System One's `{"detail": [{"loc", "msg", "type"}]}` body.
   - Our extensions: `images` (one image: base64, a data URL, or `{"url": ...}`), `reasoning`,
     `max_reasoning_tokens` and `temperature`; the response then also carries the reasoning and timing fields.
