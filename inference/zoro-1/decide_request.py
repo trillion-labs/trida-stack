@@ -104,8 +104,8 @@ class Question:
 
 @dataclass
 class Encoded:
-    """Token rows, one per question: {"ids", "decide": index of <decide>, "opts": index of each </opt>}, plus the
-    image's pixel values and grid when the request has an image."""
+    """Token rows, one per question: {"ids", "decide": index of <decide>, "opts": index of each </opt>,
+    "state_tokens": length of the shared state prefix}, plus the image's pixel values and grid when it has one."""
     rows: list
     pixel_values: object = None
     grid: object = None
@@ -153,7 +153,8 @@ class Request:
             for sp in spans:
                 cursor += len(sp)
                 ends.append(cursor - 1)
-            rows.append({"ids": state + branch, "decide": len(state) + len(branch) - 1, "opts": ends})
+            rows.append({"ids": state + branch, "decide": len(state) + len(branch) - 1, "opts": ends,
+                         "state_tokens": len(state)})
         return rows
 
 
@@ -430,5 +431,8 @@ def systemone_response(result, model):
 
 
 def rows_tokens(rows):
-    """Input tokens of the decision rows a request was scored on (usage.input_tokens)."""
-    return sum(len(row["ids"]) for row in rows)
+    """Input tokens of one decision pass (usage.input_tokens): the shared state once plus each question's branch."""
+    if not rows:
+        return 0
+    state = rows[0].get("state_tokens", 0)
+    return state + sum(len(row["ids"]) - row.get("state_tokens", 0) for row in rows)

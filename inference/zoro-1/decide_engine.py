@@ -214,7 +214,8 @@ class DecideEngine:
         T = temperature or (self.image_T if enc.has_image else self.text_T)
         z = await self.alogits(enc, self._sized(req.image, enc.grid) if enc.has_image else None)
         answers = {q.qid: to_answer(q, torch.softmax(zq / T, -1).tolist()) for q, zq in zip(req.questions, z)}
-        usage = {"input_tokens": rows_tokens(enc.rows),
+        # The shared state counts once; add each question's branch and the reasoning prompt when reasoning runs.
+        usage = {"input_tokens": rows_tokens(enc.rows) + extra.get("reasoning_stats", {}).get("prompt_tokens", 0),
                  "output_tokens": extra.get("reasoning_stats", {}).get("completion_tokens", 0)}
         return {"answers": answers, "usage": usage, "timing_ms": round((time.perf_counter() - t0) * 1000, 1), **extra}
 

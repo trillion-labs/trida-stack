@@ -371,7 +371,8 @@ class Decider:
                                  mode=mode or "self-spec")
             result.update(reasoning=thought["text"], reasoning_stats=thought["stats"],
                           reasoning_ms=round((time.perf_counter() - thinking_start) * 1000, 1))
-            result["usage"] = {"input_tokens": direct["usage"]["input_tokens"],
+            prompt_tokens = thought["stats"].get("prompt_tokens", 0)
+            result["usage"] = {"input_tokens": direct["usage"]["input_tokens"] + prompt_tokens,
                                "output_tokens": thought["stats"].get("new_tokens", 0)}
             if thought["ended"] != "complete":
                 result["cut"] = "length"
@@ -386,7 +387,7 @@ class Decider:
                     reasoned = parse(with_reasoning(request, text), image=req.image)
                     result["reasoned"] = score(reasoned, self.encode(reasoned, image))
                     result["answers"] = result["reasoned"]["answers"]
-                    result["usage"]["input_tokens"] += result["reasoned"]["usage"]["input_tokens"]
+                    result["usage"]["input_tokens"] = result["reasoned"]["usage"]["input_tokens"] + prompt_tokens
             result["answers_source"] = "direct" if "cut" in result else "reasoned"
             result["timing_ms"] = round((time.perf_counter() - start) * 1000, 1)
             emit("result", result)
