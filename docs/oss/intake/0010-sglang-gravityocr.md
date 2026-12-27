@@ -45,7 +45,7 @@ worker is modelled on.
 | 후보 | 왜 선택하지 않았나 |
 |---|---|
 | Zoro's SGLang build (`inference/zoro-1/sglang/`) | a different fork at a different pin, under a noncommercial licence. Our patch does not apply to it, and building on it would put PolyForm-NC terms behind an otherwise Apache-2.0 path. |
-| A newer SGLang release | rebasing is its own project: on the first later release we tried, 40 of the patch's 91 hunks did not apply. Later releases also require torch 2.11 or newer, CUDA 13 Python bindings and a newer FlashInfer than our fast path is written against. They do not remove the two CRITICAL deserialization sinks either (see D below); the `dill.loads()` call is still present in v0.5.23. |
+| A newer SGLang release | rebasing is its own project: on the first later release we tried, 40 of the patch's 91 hunks at the time (currently 99) did not apply. Later releases also require torch 2.11 or newer, CUDA 13 Python bindings and a newer FlashInfer than our fast path is written against. They do not remove the two CRITICAL deserialization sinks either (see D below); the `dill.loads()` call is still present in v0.5.23. |
 | vLLM | serves base GLM-OCR autoregressively, but running our draft-and-verify decode would need an engine change of the same size. We did not build one. |
 | Transformers in-process decoding | the GravityOCR repository keeps an in-process reference decoder, but it is not a serving engine: no batching across requests and no paged cache. Same reason as in 0002. |
 
@@ -157,7 +157,8 @@ certifi), so that only the findings above remain.
 
 ## Origin and licence of our code
 
-Everything under `inference/gravityocr/` was taken from the GravityOCR repository
+The patch, the new SGLang files, `serve.sh`, `ocr_request.py` and parts of `README.md` / `MODEL_CONTRACT.md`
+were taken from the GravityOCR repository
 (github.com/trillion-labs/GravityOCR, commit `d6278f7`), whose copyright holder, Trillion
 Labs, also holds the copyright in this repository.
 
