@@ -34,6 +34,24 @@ def test_business_hours_is_zero_when_end_precedes_start():
     assert cm.business_hours(a, a - dt.timedelta(hours=5)) == 0.0
 
 
+def test_business_hours_splits_midnight_boundary_across_weekend():
+    # Hourly stepping attributed the whole hour to cur.weekday(): Fri 23:30->Sat 00:30
+    # returned 1.0h and Sun 23:30->Mon 00:30 returned 0.0h instead of 0.5h each.
+    fri_late = dt.datetime(2026, 10, 2, 23, 30, tzinfo=UTC)
+    sat_early = dt.datetime(2026, 10, 3, 0, 30, tzinfo=UTC)
+    sun_late = dt.datetime(2026, 10, 4, 23, 30, tzinfo=UTC)
+    mon_early = dt.datetime(2026, 10, 5, 0, 30, tzinfo=UTC)
+    assert cm.business_hours(fri_late, sat_early) == 0.5
+    assert cm.business_hours(sun_late, mon_early) == 0.5
+    assert cm.business_hours(fri_late, mon_early) == 1.0
+    assert cm.business_hours(sat_early, sun_late) == 0.0
+    assert cm.business_hours(fri_late, fri_late) == 0.0
+    # Splitting across midnight must not introduce float drift at the 48h SLA boundary.
+    mon_02 = dt.datetime(2026, 9, 28, 0, 0, 2, tzinfo=UTC)
+    wed_02 = dt.datetime(2026, 9, 30, 0, 0, 2, tzinfo=UTC)
+    assert cm.business_hours(mon_02, wed_02) == 48.0
+
+
 def test_bot_detection():
     assert cm.is_bot({"type": "Bot", "login": "dependabot"})
     assert cm.is_bot({"type": "User", "login": "renovate[bot]"})

@@ -104,13 +104,14 @@ def business_hours(start: dt.datetime, end: dt.datetime) -> float:
     as a limitation rather than silently approximated."""
     if end <= start:
         return 0.0
-    hours, cur = 0.0, start
+    elapsed, cur = dt.timedelta(), start
     while cur < end:
-        nxt = min(cur + dt.timedelta(hours=1), end)
+        next_day = dt.datetime.combine(cur.date() + dt.timedelta(days=1), dt.time.min, tzinfo=cur.tzinfo)
+        nxt = min(next_day, end)
         if cur.weekday() < 5:
-            hours += (nxt - cur).total_seconds() / 3600
+            elapsed += nxt - cur
         cur = nxt
-    return hours
+    return elapsed.total_seconds() / 3600
 
 
 def first_human_response(repo: str, number: int, author: str, is_pr: bool) -> dt.datetime | None:
