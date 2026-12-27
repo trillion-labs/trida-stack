@@ -102,16 +102,26 @@ git -C "$TMP/sglang" apply --check "$GO/gravityocr_selfspec.patch" || {
 git -C "$TMP/sglang" apply "$GO/gravityocr_selfspec.patch"
 
 echo "==> 9. the new files are new upstream"
-mapfile -t NEW_FILES < <(cd "$GO" && find python -type f -name '*.py' | sort)
+( cd "$GO" && find python -type f -name '*.py' -print0 | sort -z ) > "$TMP/new_files"
+NEW_FILES=()
+while IFS= read -r -d '' f; do
+  [ -n "$f" ] && NEW_FILES+=("$f")
+done < "$TMP/new_files"
 [ "${#NEW_FILES[@]}" -gt 0 ] || { echo "FAIL: no new SGLang files under $GO/python"; exit 1; }
 for f in "${NEW_FILES[@]}"; do
   if git -C "$TMP/sglang" cat-file -e "HEAD:$f" 2>/dev/null; then
     echo "FAIL: $f exists upstream at $SGLANG_BASE; the copy in $GO would replace it"; exit 1; fi
-  install -D -m 644 "$GO/$f" "$TMP/sglang/$f"
+  mkdir -p "$(dirname "$TMP/sglang/$f")"
+  install -m 644 "$GO/$f" "$TMP/sglang/$f"
 done
 
 echo "==> 10. patched and new sources parse"
-mapfile -t PATCHED < <(sed -n 's#^diff --git a/\([^ ]*\.py\) b/.*#\1#p' "$GO/gravityocr_selfspec.patch")
+git -C "$TMP/sglang" diff -z --name-only --diff-filter=ACMR -- '*.py' > "$TMP/patched_files"
+PATCHED=()
+while IFS= read -r -d '' f; do
+  [ -n "$f" ] && PATCHED+=("$f")
+done < "$TMP/patched_files"
+[ "${#PATCHED[@]}" -gt 0 ] || { echo "FAIL: no patched Python files found in $GO/gravityocr_selfspec.patch"; exit 1; }
 ( cd "$TMP/sglang" && python3 -m py_compile "${PATCHED[@]}" "${NEW_FILES[@]}" ) || {
   echo "FAIL: the patched SGLang sources do not compile"; exit 1; }
 
