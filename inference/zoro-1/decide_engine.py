@@ -36,7 +36,8 @@ import torch
 import torch.nn as nn
 
 from decide_request import (RequestError, MAX_IMAGE_PIXELS, VISION, MAX_STATE, MAX_BRANCH, fit_reasoning,
-                            validate_decision_limits, image_input, parse, prompt, rows_tokens, with_reasoning, to_answer)
+                            is_finite_number, short_repr, validate_decision_limits, image_input, parse, prompt,
+                            rows_tokens, with_reasoning, to_answer)
 
 END_THINK = "</think>"
 # Serving temperatures: logits are divided by T before the softmax. Fit T per checkpoint on held-out calibration
@@ -177,9 +178,8 @@ class DecideEngine:
     async def adecide(self, request, image=None, temperature=None, reasoning=False, max_reasoning_tokens=None):
         """-> {"answers": {qid: answer}, "usage", "timing_ms"} (+ "reasoning", "reasoning_ms" when reasoning=True).
         usage: input_tokens = the decision rows scored, output_tokens = the reasoning generated."""
-        if temperature is not None and (isinstance(temperature, bool) or not isinstance(temperature, (int, float))
-                                        or not math.isfinite(temperature) or temperature <= 0):
-            raise RequestError(f"temperature must be a finite number above 0, got {temperature!r}")
+        if temperature is not None and (not is_finite_number(temperature) or temperature <= 0):
+            raise RequestError(f"temperature must be a finite number above 0, got {short_repr(temperature)}")
         if max_reasoning_tokens is None:
             max_reasoning_tokens = self.reasoning_token_limit
         t0 = time.perf_counter()

@@ -164,7 +164,7 @@ def test_torch_free_reader_rejects_objects(tmp_path):
 
 @pytest.mark.parametrize("kwargs", [
     {"threshold": -0.1}, {"threshold": 1.01}, {"threshold": True},
-    {"threshold": float("nan")}, {"reasoning": 1}, {"mode": "bogus"},
+    {"threshold": float("nan")}, {"threshold": 10**400}, {"reasoning": 1}, {"mode": "bogus"},
 ])
 def test_extension_options_are_validated(decider, kwargs):
     with pytest.raises(decide_request.RequestError):

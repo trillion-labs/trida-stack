@@ -27,8 +27,8 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .decision import Decider, NO_DECISION_HEAD, validate_decision_options
-from .decide_request import (RequestError as DecisionError, parse as parse_decision, systemone_request,
-                             systemone_response)
+from .decide_request import (RequestError as DecisionError, is_finite_number, parse as parse_decision,
+                             short_repr, systemone_request, systemone_response)
 from .decode import DecodeStats, SamplingParams
 from .engine import Engine, IncrementalDetokenizer
 from .parsing import StreamSplitter, parse_tool_calls, split_reasoning, to_openai_tool_calls
@@ -41,10 +41,15 @@ _DECIDE_HEADERS = {"Deprecation": "true", "Link": '</v1/systemone>; rel="success
 
 def _sampling(body: dict) -> SamplingParams:
     t = body.get("temperature", DEFAULTS["temperature"])
+    if t is not None and not is_finite_number(t):
+        raise BadRequest(f"temperature must be a finite number, got {short_repr(t)}")
+    top_p = body.get("top_p")
+    if top_p is not None and (not is_finite_number(top_p) or not 0 <= top_p <= 1):
+        raise BadRequest(f"top_p must be a finite number in [0, 1], got {short_repr(top_p)}")
     return SamplingParams(
         temperature=float(t if t is not None else DEFAULTS["temperature"]),
         top_k=int(body.get("top_k") or DEFAULTS["top_k"]),
-        top_p=float(body.get("top_p") or DEFAULTS["top_p"]),
+        top_p=float(top_p or DEFAULTS["top_p"]),
         seed=body.get("seed"),
         banned=tuple(body.get("_banned_ids") or ()),
         gate=tuple(tuple(g) for g in (body.get("_gate") or ())),
@@ -190,8 +195,9 @@ class _StopMatcher:
 
 
 class _Job:
-    def __init__(self, prompt, body, max_tokens, want_progress):
-        self.prompt, self.body, self.max_tokens, self.want_progress = prompt, body, max_tokens, want_progress
+    def __init__(self, prompt, body, max_tokens, sampling, want_progress):
+        self.prompt, self.body, self.max_tokens = prompt, body, max_tokens
+        self.sampling, self.want_progress = sampling, want_progress
         self.out: queue.Queue = queue.Queue()
         self.cancelled = False
 
@@ -203,7 +209,7 @@ class _Job:
         text = ""
         detok = IncrementalDetokenizer(ENGINE.tokenizer)
         progress = (lambda done, total: self.out.put(("progress", done, total))) if self.want_progress else None
-        sp = _sampling(body)
+        sp = self.sampling
         produced: list = []
         gen = ENGINE.generate_ids(self.prompt, max_tokens=self.max_tokens, sampling=sp,
                                   mode=body.get("trida_mode"), stats=stats, progress=progress)
@@ -468,11 +474,11 @@ class Handler(BaseHTTPRequestHandler):
         want = int(body.get("max_completion_tokens") or body.get("max_tokens") or DEFAULTS["max_tokens"])
         return max(1, min(want, ctx - len(prompt)))
 
-    def _run(self, prompt: list, body: dict, on_delta, keepalive=None):
+    def _run(self, prompt: list, body: dict, sampling: SamplingParams, on_delta, keepalive=None):
         """Generate on the MLX worker thread; call on_delta(text) here per decoded delta.
         Returns (full_text, stats). A client disconnect cancels the generation."""
         max_tokens = self._budget(prompt, body)
-        job = _Job(prompt, body, max_tokens, want_progress=keepalive is not None)
+        job = _Job(prompt, body, max_tokens, sampling, want_progress=keepalive is not None)
         WORKER.submit(job)
         text = ""
         try:
@@ -539,13 +545,14 @@ class Handler(BaseHTTPRequestHandler):
             raise BadRequest(f"could not load image: {type(e).__name__}: {e}")
         prompt = ENGINE.encode(prompt_text, images)
         self._budget(prompt, body)  # 400 before any streaming starts
+        sp = _sampling(body)
         started_in_think = prompt_text.rstrip().endswith("<think>")
         body["_in_think"] = started_in_think
         rid, created = f"chatcmpl-{uuid.uuid4().hex[:24]}", int(time.time())
         model = body.get("model") or DEFAULTS["served_name"]
 
         if not body.get("stream"):
-            text, stats = self._run(prompt, body, lambda d: None)
+            text, stats = self._run(prompt, body, sp, lambda d: None)
             reasoning, content = split_reasoning(text, started_in_think)
             calls = []
             if tools and not no_calls:
@@ -581,7 +588,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.flush()
 
         chunk({"role": "assistant", "content": ""})
-        raw, stats = self._run(prompt, body, lambda d: emit(splitter.feed(d)), keepalive=keepalive)
+        raw, stats = self._run(prompt, body, sp, lambda d: emit(splitter.feed(d)), keepalive=keepalive)
         rest, calls = splitter.finish(tools if not no_calls else None)
         emit(rest)
         if getattr(self, "_log_record", None) is not None:
@@ -684,13 +691,14 @@ class Handler(BaseHTTPRequestHandler):
         model = body.get("model") or DEFAULTS["served_name"]
         prompt = ENGINE.encode(prompt_text)
         self._budget(prompt, body)
+        sp = _sampling(body)
         if not body.get("stream"):
-            text, stats = self._run(prompt, body, lambda d: None)
+            text, stats = self._run(prompt, body, sp, lambda d: None)
             return self._json(200, {"id": rid, "object": "text_completion", "created": created, "model": model,
                                     "choices": [{"index": 0, "text": text, "finish_reason": stats.finish_reason}],
                                     "usage": self._usage(stats)})
         self._sse_start()
-        _, stats = self._run(prompt, body, lambda d: self._sse(
+        _, stats = self._run(prompt, body, sp, lambda d: self._sse(
             {"id": rid, "object": "text_completion", "created": created, "model": model,
              "choices": [{"index": 0, "text": d, "finish_reason": None}]}))
         self._sse({"id": rid, "object": "text_completion", "created": created, "model": model,
@@ -701,9 +709,12 @@ class Handler(BaseHTTPRequestHandler):
 
 def _probability(x):
     """A probability in [0, 1] (argparse type and per-request check)."""
-    p = float(x)
+    try:
+        p = float(x)
+    except OverflowError as e:
+        raise ValueError(f"must be a probability in [0, 1], got {short_repr(x)}") from e
     if not 0.0 <= p <= 1.0:          # also rejects nan
-        raise ValueError(f"must be a probability in [0, 1], got {x!r}")
+        raise ValueError(f"must be a probability in [0, 1], got {short_repr(x)}")
     return p
 
 

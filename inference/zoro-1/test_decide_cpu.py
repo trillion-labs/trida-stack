@@ -258,14 +258,20 @@ def test_systemone_request_rejects(bad, msg):
     ({"temperature": -1}, "'temperature' must be a finite number above 0"),
     ({"temperature": 0}, "'temperature' must be a finite number above 0"),
     ({"temperature": True}, "'temperature'"),
+    ({"temperature": 10**400}, "'temperature' must be a finite number above 0"),
+    ({"temperature": 10**5000}, "'temperature' must be a finite number above 0"),
     ({"max_reasoning_tokens": 0}, "'max_reasoning_tokens' must be an integer from 1 to 4096"),
     ({"max_reasoning_tokens": -5}, "'max_reasoning_tokens'"),
     ({"max_reasoning_tokens": 8193}, "'max_reasoning_tokens'"),
     ({"max_reasoning_tokens": 64.0}, "'max_reasoning_tokens'"),
+    ({"max_reasoning_tokens": 10**5000}, "'max_reasoning_tokens'"),
     ({"reasoning": "false"}, "'reasoning' must be true or false"),
+    ({"reasoning": [10**5000]}, "'reasoning' must be true or false"),
     ({"reasoning": "auto"}, 'this server has no "auto"'),
     ({"reasoning": 1}, "'reasoning'"),
     ({"threshold": 1.5}, "'threshold' must be a number from 0 to 1"),
+    ({"threshold": 10**400}, "'threshold' must be a number from 0 to 1"),
+    ({"threshold": 10**5000}, "'threshold' must be a number from 0 to 1"),
 ])
 def test_systemone_options_are_checked_the_same_on_both_servers(ext, msg):
     from decide_request import systemone_request
@@ -334,6 +340,7 @@ def test_systemone_endpoint():
                 {**body, "questions": {"x": {"type": "rank"}}}, {**body, "images": ["/etc/hosts"]},
                 {**body, "image": "/etc/hosts"},
                 {**body, "max_reasoning_tokens": "many"}, {**body, "temperature": -1}, {**body, "temperature": 0},
+                {**body, "temperature": 10**400},
                 {**body, "max_reasoning_tokens": 0}, {**body, "reasoning": "false"}, {**body, "reasoning": "auto"}):
         r = client.post("/v1/systemone", json=bad)
         assert r.status_code == 422, (bad, r.text)
@@ -347,15 +354,18 @@ def test_engine_rejects_a_non_positive_temperature():
     import asyncio
     from decide_engine import DecideEngine
     engine = object.__new__(DecideEngine)
-    for bad in (-1, 0, float("nan"), True):
+    for bad in (-1, 0, float("nan"), True, 10**400, -10**400, 10**5000):
         with pytest.raises(RequestError, match="temperature"):
             asyncio.run(engine.adecide(REQ, temperature=bad))
 
 
 def test_decide_alias_is_deprecated_but_works():
-    r = _client(FakeDecider()).post("/v1/decide", json={"request": REQ})
+    client = _client(FakeDecider())
+    r = client.post("/v1/decide", json={"request": REQ})
     assert r.status_code == 200 and set(r.json()["answers"]) == {"s", "r"}
     assert r.headers["deprecation"] == "true" and "/v1/systemone" in r.headers["link"]
+    r_huge = client.post("/v1/decide", json={"request": REQ, "temperature": 10**400})
+    assert r_huge.status_code == 400 and "temperature" in r_huge.json()["detail"]
 
 
 def test_decide_rows_match_the_jev_encoder():
