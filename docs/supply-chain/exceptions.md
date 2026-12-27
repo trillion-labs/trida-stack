@@ -355,7 +355,7 @@ finding into a decision that comes back around.
     is not in the lock; it writes a checkpoint and loads no pt2 archive. The
     repository's own torch.load() calls read pointer-head weights (decision_head.pt, or
     jev_head.pt as the trainer writes it) (train/models/build.py:47,
-    inference/zoro-1/decide_engine.py:127, scripts/export_decision_checkpoint.py:41,
+    inference/zoro-1/decide_engine.py:133, scripts/export_decision_checkpoint.py:41,
     train/tools/export_decision_checkpoint.py:37,
     inference/zoro-1/vllm/vllm_decide_engine.py — VllmDecideEngine.__init__),
     and train/tools/decision_parity_trida.py:26
