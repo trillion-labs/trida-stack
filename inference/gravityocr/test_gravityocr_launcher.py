@@ -26,7 +26,7 @@ LAUNCHER = HERE / "serve.sh"
 BASH = shutil.which("bash")
 pytestmark = pytest.mark.skipif(BASH is None, reason="serve.sh needs bash")
 
-COREUTILS = ("sed", "mktemp", "sleep", "rm", "od", "mkfifo")
+COREUTILS = ("sed", "mktemp", "sleep", "rm", "od", "mkfifo", "stat")
 # STUB_BEFORE_CONFIG / STUB_AFTER_CONFIG = "exit:<code>" or "signal:<NAME>": how the stub ends, before
 # it opens the --config path or after it has read it (default after: exit:0). STUB_KILL_TREE=1 first
 # SIGKILLs every descendant, like sglang/launch_server.py's
@@ -824,6 +824,104 @@ def test_preflight_needs_ninja_in_vbin(launcher):
     r = launcher(env=_preflight_env(launcher), preflight=True)
     assert r.returncode == 1 and "no ninja" in r.stderr
     assert launcher(env=_preflight_env(launcher)).returncode == 0  # SKIP_PREFLIGHT=1 bypasses it
+
+
+@pytest.mark.parametrize("mode", [0o777, 0o775, 0o770, 0o722, 0o702, 0o2775, 0o4777])
+def test_non_sticky_writable_tmpdir_is_refused(launcher, mode):
+    unsafe = launcher.tmp / f"unsafe-{mode:o}"
+    unsafe.mkdir()
+    unsafe.chmod(mode)
+    r = launcher(env={"TMPDIR": str(unsafe)})
+    assert r.returncode == 1 and not r.launched, r.stderr
+    assert "sticky" in r.stderr
+
+
+def test_private_tmpdir_under_non_sticky_writable_parent_is_refused(launcher):
+    parent = launcher.tmp / "shared-parent"
+    parent.mkdir()
+    parent.chmod(0o777)
+    child = parent / "private"
+    child.mkdir()
+    child.chmod(0o700)
+    r = launcher(env={"TMPDIR": str(child)})
+    assert r.returncode == 1 and not r.launched, r.stderr
+    assert str(parent.resolve()) in r.stderr and "sticky" in r.stderr
+
+
+def test_symlink_to_non_sticky_writable_tmpdir_is_refused(launcher):
+    unsafe = launcher.tmp / "unsafe-target"
+    unsafe.mkdir()
+    unsafe.chmod(0o777)
+    link = launcher.tmp / "unsafe-link"
+    link.symlink_to(unsafe)
+    r = launcher(env={"TMPDIR": str(link)})
+    assert r.returncode == 1 and not r.launched, r.stderr
+    assert "sticky" in r.stderr
+
+
+def test_symlink_in_unsafe_parent_to_safe_tmpdir_uses_canonical_path(launcher):
+    parent = launcher.tmp / "shared-link-parent"
+    parent.mkdir()
+    parent.chmod(0o777)
+    target = launcher.tmp / "safe-target"
+    target.mkdir()
+    target.chmod(0o700)
+    link = parent / "link"
+    link.symlink_to(target)
+    r = launcher(env={"TMPDIR": str(link)})
+    assert r.returncode == 0 and r.launched, r.stderr
+    assert Path(r.rec["config_path"]).parent.parent == target.resolve()
+
+
+def test_non_directory_and_dangling_symlink_tmpdir_are_refused(launcher):
+    not_dir = launcher.tmp / "not-a-dir"
+    not_dir.write_text("x")
+    r = launcher(env={"TMPDIR": str(not_dir)})
+    assert r.returncode == 1 and not r.launched, r.stderr
+    assert "not a directory" in r.stderr
+    dangling = launcher.tmp / "dangling"
+    dangling.symlink_to(launcher.tmp / "does-not-exist")
+    r = launcher(env={"TMPDIR": str(dangling)})
+    assert r.returncode == 1 and not r.launched, r.stderr
+    assert "not a directory" in r.stderr
+
+
+def test_foreign_owned_sticky_tmpdir_is_refused(launcher):
+    stat_tool = launcher.tmp / "tools" / "stat"
+    stat_tool.unlink()
+    _script(stat_tool, "#!/bin/sh\necho '1777 65534'\n")
+    r = launcher()
+    assert r.returncode == 1 and not r.launched, r.stderr
+    assert "owned by uid 65534" in r.stderr
+
+
+def test_missing_or_unparseable_stat_refuses_tmpdir(launcher):
+    stat_tool = launcher.tmp / "tools" / "stat"
+    stat_tool.unlink()
+    r = launcher()
+    assert r.returncode == 1 and not r.launched, r.stderr
+    assert "stat not found" in r.stderr
+    _script(stat_tool, "#!/bin/sh\necho 'not-a-mode'\n")
+    r = launcher()
+    assert r.returncode == 1 and not r.launched, r.stderr
+    assert "could not parse permissions" in r.stderr
+
+
+@pytest.mark.parametrize("mode", [0o700, 0o755, 0o1777, 0o1775])
+def test_safe_tmpdir_is_accepted(launcher, mode):
+    safe = launcher.tmp / f"safe-{mode:o}"
+    safe.mkdir()
+    safe.chmod(mode)
+    r = launcher(env={"TMPDIR": f"{safe}///"})
+    assert r.returncode == 0 and r.launched, r.stderr
+    assert Path(r.rec["config_path"]).parent.parent == safe.resolve()
+
+
+@pytest.mark.parametrize("val", ["", None])
+def test_empty_or_unset_tmpdir_falls_back_to_tmp(launcher, val):
+    r = launcher(env={"TMPDIR": val})
+    assert r.returncode == 0 and r.launched, r.stderr
+    assert Path(r.rec["config_path"]).parent.parent == Path("/tmp").resolve()
 
 
 def test_launcher_is_valid_bash():
