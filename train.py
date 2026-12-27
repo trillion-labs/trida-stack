@@ -10,7 +10,7 @@ Launch with torchrun (multi-GPU); NOT runnable on MPS:
   PYTHONPATH=. torchrun --nproc_per_node=8 train.py --model_id Qwen/Qwen3-4B
   # or: sbatch slurm/train_hf_block_diffusion.sbatch   (untracked/local; see .gitignore)
 
-See `train/train.py --help` for flags; install deps from requirements.txt (torch 2.11 cu128,
+See `train/train.py --help` for flags; install deps from requirements.txt (torch 2.13 cu129 or cu130,
 transformers, datasets, accelerate).
 """
 import sys

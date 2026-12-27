@@ -79,9 +79,10 @@ finding into a decision that comes back around.
   component: torch
   status: affected
   reason: >-
-    Memory corruption in torch.jit.script; local attack. Fixed in 2.13.0. Upgrading
-    requires re-validating the CUDA build against the cluster driver, so it is scheduled
-    rather than immediate. The inference/gravityocr/ server environment runs torch 2.9.1,
+    Memory corruption in torch.jit.script; local attack. Fixed in 2.13.0, which the root
+    training stack now pins. Still affected: the benchmark serving venvs, which install
+    2.11.0 (benchmark/serving/setup_serve_venv.sh, benchmark/bfcl_v4/register_bfcl.sh; no scan
+    reads those scripts), and the inference/gravityocr/ server environment, which runs torch 2.9.1,
     pinned exactly by SGLang v0.5.10 (python/pyproject.toml:66), so it can only move with
     an SGLang rebase.
   mitigation: >-
@@ -94,12 +95,10 @@ finding into a decision that comes back around.
     checkpoint. The fourth use, multimodal_gen/runtime/models/vaes/dac.py:21, is in the
     diffusion runtime, which serve.sh never imports (see PYSEC-2026-536).
   follow_up: >-
-    evaluate the torch 2.13.0 upgrade; for inference/gravityocr/, it comes with an SGLang
-    rebase
+    for inference/gravityocr/, it lifts with an SGLang rebase
   approver: Trillion Labs research team
   re_reviewed: >-
-    2026-12-23: jit.script and jit.trace still return 0 matches in this repository. The
-    torch 2.13.0 upgrade is prepared but not merged.
+    2026-12-23: jit.script and jit.trace still return 0 matches in this repository.
   expires: 2027-03-31
 
 - id: PYSEC-2026-3447
@@ -116,9 +115,7 @@ finding into a decision that comes back around.
     Reported today against setuptools 80.10.2 in inference/zoro-1/vllm/requirements-decide-lock.txt,
     the Linux vLLM decision environment, which builds and publishes no sdist. vLLM requires
     setuptools <81 on Python 3.12 (0.32.0 to 0.35.0), so the 83.0.0 fix cannot be taken there.
-    Also reported against setuptools 81.0.0 in requirements-lock.txt: torch 2.11.0 requires
-    setuptools<82, so the training stack gets the fix with torch 2.13.0 (#78). It publishes no
-    sdist either. The inference/gravityocr/ lock is already on a fixed version.
+    The training stack's lock and the inference/gravityocr/ lock are on fixed versions.
   approver: Trillion Labs research team
   re_reviewed: 2026-12-23, evidence rewritten for the environment it now covers.
   expires: 2027-06-30
@@ -272,7 +269,7 @@ finding into a decision that comes back around.
   status: affected
   reason: >-
     The weights_only unpickler can corrupt memory on a crafted .pth file. Fixed in torch
-    2.10.0, so the root and zoro-1 environments (2.11.0) are not affected. The
+    2.10.0, so the root and zoro-1 environments (2.13.0) are not affected. The
     inference/gravityocr/ server environment cannot take the fix: SGLang v0.5.10 pins
     torch==2.9.1 (python/pyproject.toml:66), and sglang-kernel 0.4.1, flashinfer-python
     0.6.7.post2 and the +cu128 torchvision and torchaudio wheels are built against it.
@@ -324,7 +321,7 @@ finding into a decision that comes back around.
   reason: >-
     Memory corruption in torch.lstm_cell, local only. Reported against the
     inference/gravityocr/ server environment's torch 2.9.1; OSV does not flag the root and
-    zoro-1 pin (2.11.0). Nothing in this repository or in the patched SGLang calls
+    zoro-1 pin (2.13.0). Nothing in this repository or in the patched SGLang calls
     lstm_cell, and GLM-OCR has no LSTM.
   evidence: >-
     grep for 'lstm_cell' returns 0 matches in this repository outside this file, and 0
@@ -343,7 +340,7 @@ finding into a decision that comes back around.
     Deserialization in torch's pt2 loading handler (torch.export and AOTInductor
     packages), local only. OSV reports it against the inference/gravityocr/ server
     environment's torch 2.9.1. Its range ends at last_affected 2.10.0, so the root and
-    zoro-1 pin (2.11.0) is not flagged today, but no upstream fix is recorded. This entry
+    zoro-1 pin (2.13.0) is not flagged today, but no upstream fix is recorded. This entry
     therefore covers every environment in the repository, root and zoro-1 included:
     nothing here loads a pt2 archive.
   evidence: >-
@@ -438,17 +435,14 @@ finding into a decision that comes back around.
   status: not_affected
   reason: >-
     Windows drive-qualified path escape during legacy Wheel.install_as_egg installation.
-    This exception applies only to two locked Linux x86_64 environments: the Python 3.12 vLLM
-    decision environment (setuptools 80.10.2) and the Python 3.11 training/eval stack
-    (requirements-lock.txt, setuptools 81.0.0). Windows deployment is not covered.
+    This exception applies only to the locked Linux x86_64 / Python 3.12 vLLM decision
+    environment (setuptools 80.10.2). Windows deployment is not covered.
   evidence: >-
     The upstream advisory identifies Windows path handling in legacy wheel installation.
     The H100 serving environment is Linux, installs through uv pip sync from
     inference/zoro-1/vllm/requirements-decide-lock.txt, and never installs packages at runtime.
     The serving code does not call install_as_egg. setuptools 84.1.0 fixes it but conflicts
     with vLLM 0.32.0's setuptools>=78.1.1,<81 requirement on Python 3.12.
-    The training stack runs on the Linux GPU cluster and never calls install_as_egg; there
-    setuptools is held below 82 by torch 2.11.0 (setuptools<82; torch 2.13.0 lifts it).
     Approval: https://github.com/trillion-labs/trida-stack/pull/93#issuecomment-6906768396
     Advisory: https://github.com/advisories/GHSA-xmj3-9gf7-h52w
     Re-reviewed 2026-12-23: the advisory is unchanged (low, Windows only); no file in this
@@ -456,8 +450,7 @@ finding into a decision that comes back around.
     still requires setuptools <81 on Python 3.12.
   follow_up: >-
     Re-review by 2027-12-15, or earlier on platform, installation-path or lock changes.
-    Replace the pin with a fixed compatible release when vLLM permits it, and in the
-    training stack with the torch 2.13.0 upgrade (#78).
+    Replace the pin with a fixed compatible release when vLLM permits it.
   approver: usik-luke-trl
   expires: 2027-12-15
 
