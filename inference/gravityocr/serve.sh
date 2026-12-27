@@ -274,10 +274,37 @@ done
 # in the launcher's process group, so a kill of the whole group (kill -- -<pgid>, the OOM killer
 # taking the group) stops them too and leaves the directory with the empty FIFO; no key is left on disk.
 for t in mkfifo sleep; do command -v "$t" >/dev/null || die 1 "$t not found: it hands the keys to SGLang"; done
+command -v stat >/dev/null || die 1 "stat not found: needed to check TMPDIR permissions"
 admin=$(od -vAn -N32 -tx1 /dev/urandom) || die 1 "could not read /dev/urandom for the admin key"
 admin="${admin//[[:space:]]/}"
 [[ $admin =~ ^[0-9a-f]{64}$ ]] || die 1 "could not generate the admin key"
-keydir=$(umask 077 && mktemp -d "${TMPDIR:-/tmp}/gravityocr-serve.XXXXXX") || die 1 "could not create a private temp dir"
+tmpdir="${TMPDIR:-/tmp}"
+[ -d "$tmpdir" ] || die 1 "TMPDIR=$tmpdir is not a directory"
+# Canonicalize once so later steps never re-follow a symlink or pass a relative name starting
+# with '-' to mktemp. Then verify TMPDIR and every ancestor up to '/': another local user who
+# owns any component (even sticky) or can write to a non-sticky one could swap gravityocr-serve.*
+# before SGLang opens --config.
+tmpdir=$(CDPATH= cd -P -- "$tmpdir" 2>/dev/null && pwd -P) \
+  || die 1 "could not resolve TMPDIR=$tmpdir"
+cur=$tmpdir
+while :; do
+  info=$(stat -Lc '%a %u' -- "$cur" 2>/dev/null || stat -Lf '%Mp%Lp %u' -- "$cur" 2>/dev/null) \
+    || die 1 "could not inspect permissions on TMPDIR component $cur"
+  [[ $info =~ ^([0-7]+)\ ([0-9]+)$ ]] \
+    || die 1 "could not parse permissions '$info' on TMPDIR component $cur"
+  mode=${BASH_REMATCH[1]}
+  uid=${BASH_REMATCH[2]}
+  if (( 10#$uid != 0 && 10#$uid != EUID )); then
+    die 1 "TMPDIR component $cur is owned by uid $uid (expected 0 or $EUID); refusing"
+  fi
+  if (( (8#$mode & 0022) != 0 && (8#$mode & 01000) == 0 )); then
+    die 1 "TMPDIR component $cur (mode $mode) is group- or world-writable without the sticky bit; refusing"
+  fi
+  [ "$cur" != / ] || break
+  cur=${cur%/*}
+  cur=${cur:-/}
+done
+keydir=$(umask 077 && mktemp -d "${tmpdir%/}/gravityocr-serve.XXXXXX") || die 1 "could not create a private temp dir"
 keyfifo=$keydir/server.yaml
 if ! mkfifo -m 600 "$keyfifo"; then rm -rf -- "$keydir"; die 1 "could not create the key FIFO in $keydir"; fi
 ( ( set +e; trap '' HUP INT TERM PIPE; export -n API_KEY
