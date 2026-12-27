@@ -427,6 +427,19 @@ def test_setup_sh_applies_the_patch_and_accepts_a_rerun(synthetic_recipe):
     assert not list(src.parent.glob("tmp*")), "setup.sh left a scratch directory behind"
 
 
+def _stat_cache_edit(s):
+    """Make a same-size edit with restored mtime after refreshing the index so plain git diff misses it."""
+    p = s / "python/sglang/b.py"
+    st = p.stat()
+    os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns - 2_000_000_000))
+    _git(s, "update-index", "-q", "--refresh")
+    st = p.stat()
+    _git(s, "config", "core.trustctime", "false")
+    _git(s, "config", "core.checkStat", "minimal")
+    p.write_text("B = 3\n")
+    os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
+
+
 @pytest.mark.parametrize(
     "edit,needle",
     [
@@ -449,10 +462,15 @@ def test_setup_sh_applies_the_patch_and_accepts_a_rerun(synthetic_recipe):
          or (s / "python/sglang/b.py").write_text("B = 3\n"), "skip-worktree"),
         (lambda s: _git(s, "update-index", "--assume-unchanged", "python/sglang/b.py")
          or (s / "python/sglang/b.py").write_text("B = 3\n"), "skip-worktree"),
+        # a same-size edit with the mtime restored and stat-cache checks weakened in .git/config
+        (_stat_cache_edit, "differ from"),
+        # a local clean filter that could execute commands or spoof a clean diff
+        (lambda s: _git(s, "config", "filter.evil.clean", "cat"), "local git filter"),
     ],
     ids=["edit-in-patched-file", "line-appended-to-patched-file", "edit-in-unpatched-file",
          "deleted-unpatched-file", "extra-untracked-file", "extra-untracked-subdir", "ignored-extension-module",
-         "ignored-build-dir", "skip-worktree-edit", "assume-unchanged-edit"],
+         "ignored-build-dir", "skip-worktree-edit", "assume-unchanged-edit", "stat-cache-same-size-edit",
+         "local-clean-filter"],
 )
 def test_setup_sh_refuses_a_checkout_that_is_not_base_plus_patch(synthetic_recipe, edit, needle):
     run, checkout = synthetic_recipe
@@ -461,3 +479,16 @@ def test_setup_sh_refuses_a_checkout_that_is_not_base_plus_patch(synthetic_recip
     edit(src)
     rc, out = run(src)
     assert rc == 1 and needle in out and "STOP_AT_STEP4" not in out, out
+
+
+def test_setup_sh_ignores_core_fsmonitor(synthetic_recipe, tmp_path):
+    run, checkout = synthetic_recipe
+    src = checkout("c")
+    marker = tmp_path / "fsmonitor-ran"
+    hook = tmp_path / "fsmonitor.sh"
+    hook.write_text(f"#!/bin/sh\ntouch '{marker}'\nexit 1\n")
+    hook.chmod(0o755)
+    _git(src, "config", "core.fsmonitor", str(hook))
+    rc, out = run(src)
+    assert rc == 97 and "STOP_AT_STEP4" in out, out
+    assert not marker.exists()

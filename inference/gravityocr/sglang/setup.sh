@@ -96,42 +96,65 @@ fi
 # ── 2. upstream checkout at BASE ──────────────────────────────────────────────────────────────────
 mkdir -p "$SGLANG_SRC"
 SGLANG_SRC=$(cd "$SGLANG_SRC" && pwd -P)
+# Ignore checkout-local settings that can run commands (fsmonitor, hooks) or skip content checks.
+git_src() {
+  git -C "$SGLANG_SRC" \
+    -c core.fsmonitor=false \
+    -c core.hooksPath=/dev/null \
+    -c core.trustctime=true \
+    -c core.checkStat=default \
+    -c core.autocrlf=false \
+    -c core.fileMode=true \
+    -c core.symlinks=true \
+    "$@"
+}
+refuse_local_filters() {
+  local filters
+  filters=$(
+    git_src config --local --includes --name-only --get-regexp '^filter\..*\.(clean|smudge|process)$' 2>/dev/null || true
+    git_src config --worktree --includes --name-only --get-regexp '^filter\..*\.(clean|smudge|process)$' 2>/dev/null || true
+  )
+  [ -z "$filters" ] || die "$SGLANG_SRC configures local git filter(s) that can run commands or alter diffs:" \
+    "${filters//$'\n'/ }"
+}
 REPO_TOP=$(git -C "$HERE" rev-parse --show-toplevel 2>/dev/null || true)
 if [ -n "$REPO_TOP" ]; then
   case "$SGLANG_SRC/" in "$REPO_TOP"/*) die "SGLANG_SRC must be outside this repository ($REPO_TOP)" ;; esac
 fi
-if [ "$(git -C "$SGLANG_SRC" rev-parse --show-toplevel 2>/dev/null || true)" = "$SGLANG_SRC" ]; then
-  head_commit=$(git -C "$SGLANG_SRC" rev-parse -q --verify HEAD 2>/dev/null || echo none)
+if [ "$(git_src rev-parse --show-toplevel 2>/dev/null || true)" = "$SGLANG_SRC" ]; then
+  refuse_local_filters
+  head_commit=$(git_src rev-parse -q --verify HEAD 2>/dev/null || echo none)
   if [ "$head_commit" = "$BASE" ]; then
     log "reusing $SGLANG_SRC (HEAD is $BASE)"
   else
     [ -f "$SGLANG_SRC/python/sglang/__init__.py" ] \
       || die "$SGLANG_SRC is a git repository but not an SGLang checkout (no python/sglang/); use an empty directory"
-    [ -z "$(git -C "$SGLANG_SRC" status --porcelain --untracked-files=no)" ] \
+    [ -z "$(git_src status --porcelain --untracked-files=no)" ] \
       || die "$SGLANG_SRC is a checkout of $head_commit with local changes; refusing to switch it to $BASE." \
              "Use an empty directory."
     log "switching $SGLANG_SRC from $head_commit to $BASE (detached HEAD; branches are left alone)"
     depth=()   # keep a full clone full: --depth would make it shallow
-    if [ "$(git -C "$SGLANG_SRC" rev-parse --is-shallow-repository)" = true ]; then depth=(--depth 1); fi
-    git -C "$SGLANG_SRC" fetch -q ${depth[@]+"${depth[@]}"} "$SGLANG_REPO" "$BASE"
-    git -C "$SGLANG_SRC" -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
+    if [ "$(git_src rev-parse --is-shallow-repository)" = true ]; then depth=(--depth 1); fi
+    git_src fetch -q ${depth[@]+"${depth[@]}"} "$SGLANG_REPO" "$BASE"
+    git_src -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
   fi
 else
   [ -z "$(ls -A "$SGLANG_SRC")" ] || die "$SGLANG_SRC exists, is not empty and is not a git checkout"
   log "fetching $SGLANG_REPO at $BASE (shallow)"
-  git -C "$SGLANG_SRC" init -q
-  git -C "$SGLANG_SRC" fetch -q --depth 1 "$SGLANG_REPO" "$BASE"
-  git -C "$SGLANG_SRC" -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
+  git_src init -q
+  git_src fetch -q --depth 1 "$SGLANG_REPO" "$BASE"
+  git_src -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
 fi
-[ "$(git -C "$SGLANG_SRC" rev-parse HEAD)" = "$BASE" ] || die "$SGLANG_SRC is not at $BASE"
+[ "$(git_src rev-parse HEAD)" = "$BASE" ] || die "$SGLANG_SRC is not at $BASE"
 
 # ── 3. patch + new files ──────────────────────────────────────────────────────────────────────────
-if git -C "$SGLANG_SRC" apply --reverse --check "$PATCH" 2>/dev/null; then
+refuse_local_filters
+if git_src apply --reverse --check "$PATCH" 2>/dev/null; then
   log "gravityocr_selfspec.patch already applied"
 else
-  git -C "$SGLANG_SRC" apply --check "$PATCH" \
+  git_src apply --check "$PATCH" \
     || die "gravityocr_selfspec.patch does not apply to $SGLANG_SRC (local changes to the files it touches?)"
-  git -C "$SGLANG_SRC" apply "$PATCH"
+  git_src apply "$PATCH"
   log "applied gravityocr_selfspec.patch"
 fi
 # Exact content, not just file names: every tracked file must be BASE with the patch applied, byte for
@@ -140,22 +163,24 @@ fi
 SCRATCH=$(mktemp -d)
 trap 'rm -rf "$SCRATCH"' EXIT
 expected_tree=$(export GIT_INDEX_FILE=$SCRATCH/index
-                git -C "$SGLANG_SRC" read-tree "$BASE" \
-                  && git -C "$SGLANG_SRC" apply --cached "$PATCH" \
-                  && git -C "$SGLANG_SRC" write-tree) \
+                git_src read-tree "$BASE" \
+                  && git_src apply --cached "$PATCH" \
+                  && git_src write-tree) \
   || die "could not build $BASE + gravityocr_selfspec.patch in a scratch index"
 # git diff skips files whose index entry is marked --assume-unchanged or --skip-worktree: refuse those.
-flagged=$(git -C "$SGLANG_SRC" ls-files -v | grep -E '^[a-zS] ' | cut -c3- | head -n 20 || true)
+flagged=$(git_src ls-files -v | grep -E '^[a-zS] ' | cut -c3- | head -n 20 || true)
 [ -z "$flagged" ] || die "files in $SGLANG_SRC are marked --assume-unchanged or --skip-worktree, so they cannot be compared:" \
   "${flagged//$'\n'/ }"
-if ! git -C "$SGLANG_SRC" diff --quiet "$expected_tree" --; then
+# Compare through the stat-empty scratch index so core.trustctime=false / core.checkStat=minimal
+# and restored mtimes cannot hide a same-size edit.
+if ! GIT_INDEX_FILE=$SCRATCH/index git_src diff --quiet --no-textconv --no-ext-diff "$expected_tree" --; then
   die "the tracked files in $SGLANG_SRC differ from $BASE + gravityocr_selfspec.patch:" \
-    "$(git -C "$SGLANG_SRC" diff --stat "$expected_tree" -- | tail -n 20)"
+    "$(GIT_INDEX_FILE=$SCRATCH/index git_src diff --stat --no-textconv --no-ext-diff "$expected_tree" -- | tail -n 20)"
 fi
 mapfile -t new_files < <(cd "$HERE" && find python -type f -name '*.py' | sort)
 [ "${#new_files[@]}" -gt 0 ] || die "no new files under $HERE/python"
 for f in "${new_files[@]}"; do
-  if git -C "$SGLANG_SRC" ls-files --error-unmatch "$f" >/dev/null 2>&1; then
+  if git_src ls-files --error-unmatch "$f" >/dev/null 2>&1; then
     die "$f is an upstream file; the new files must not overwrite one"
   fi
   mkdir -p "$(dirname "$SGLANG_SRC/$f")"
@@ -166,15 +191,15 @@ log "copied ${#new_files[@]} new files into $SGLANG_SRC/python"
 # Nothing else may sit untracked in python/: the editable install would ship it. Files the checkout's
 # .gitignore covers (__pycache__/, *.egg-info/, the generated sglang/_version.py) do not count.
 extra=$(comm -13 <(printf '%s\n' "${new_files[@]}") \
-                 <(git -C "$SGLANG_SRC" ls-files --others --exclude-standard -- python | sort))
+                 <(git_src ls-files --others --exclude-standard -- python | sort))
 [ -z "$extra" ] || die "untracked files in $SGLANG_SRC/python that are neither upstream nor ours:" "${extra//$'\n'/ }"
 # Ignored files count too, except those three: a stray extension module (*.so) or build/ directory under
 # python/ would be imported in place of the .py beside it, or shipped by the editable install.
-ignored=$(git -C "$SGLANG_SRC" ls-files --others --ignored --exclude-standard -- python \
+ignored=$(git_src ls-files --others --ignored --exclude-standard -- python \
             | grep -vE '(^|/)__pycache__/|\.egg-info/|^python/sglang/_version\.py$' || true)
 [ -z "$ignored" ] || die "ignored files in $SGLANG_SRC/python that are neither upstream nor ours:" "${ignored//$'\n'/ }"
 log "checkout verified: $BASE + gravityocr_selfspec.patch + ${#new_files[@]} new files, byte for byte"
-exclude_file=$(git -C "$SGLANG_SRC" rev-parse --git-path info/exclude)
+exclude_file=$(git_src rev-parse --git-path info/exclude)
 case "$exclude_file" in /*) ;; *) exclude_file=$SGLANG_SRC/$exclude_file ;; esac
 mkdir -p "$(dirname "$exclude_file")"
 grep -qxF '/.venv-sglang/' "$exclude_file" 2>/dev/null || echo '/.venv-sglang/' >> "$exclude_file"
