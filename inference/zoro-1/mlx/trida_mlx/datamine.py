@@ -287,19 +287,30 @@ def mine_logs(d: Path):
             rec = json.loads(f.read_text())
         except Exception:  # noqa: BLE001
             continue
-        path, body, resp = rec.get("path", ""), rec.get("body") or {}, rec.get("response")
-        if path.endswith(("/systemone", "/decide")):   # /v1/systemone's body is the request; /v1/decide wraps it
-            request = body.get("request", body)
-            qs = request.get("questions") or {}
+        if not isinstance(rec, dict):
+            continue
+        path, body, resp = rec.get("path"), rec.get("body"), rec.get("response")
+        if not isinstance(path, str) or not isinstance(body, dict):
+            continue
+        if path.endswith(("/systemone", "/decide")):   # /v1/systemone's body is the request; /v1/decide wraps it (legacy logs may be flat)
+            is_systemone = path.endswith("/systemone")
+            request = body if is_systemone else body.get("request", body)
+            if not isinstance(request, dict) or not isinstance(resp, dict):
+                continue
+            qs = request.get("questions")
+            if not isinstance(qs, dict) or not qs:
+                continue
+            direct = resp.get("direct")
             keys = set(qs)
             kind = ("tool_routing" if keys in ({"need"}, {"needs_tool", "kind"}) else
                     "reply_check" if keys & {"language", "request", "complete"} else
                     "ui_click" if keys & {"click", "field"} else "other")
             decisions.append({"log": f.name, "kind": kind, "state": request.get("state"), "questions": qs,
-                              "image": bool(request.get("image") or request.get("images")), "answers": (resp or {}).get("answers"),
-                              "direct": ((resp or {}).get("direct") or {}).get("answers"),
-                              "escalated": (resp or {}).get("escalated"), "reasoning": (resp or {}).get("reasoning"),
-                              "cut": (resp or {}).get("cut")})
+                              "image": bool(request.get("images") if is_systemone else request.get("image")),
+                              "answers": resp.get("answers"),
+                              "direct": direct.get("answers") if isinstance(direct, dict) else None,
+                              "escalated": resp.get("escalated"), "reasoning": resp.get("reasoning"),
+                              "cut": resp.get("cut")})
             continue
         if not path.endswith("chat/completions") or not isinstance(resp, dict):
             continue
