@@ -309,9 +309,19 @@ def test_comparison_detects_contract_and_probability_drift():
 
 def test_load_head_prefers_decision_head_name(tmp_path):
     torch = pytest.importorskip("torch")
+    import mlx.core as mx
     for name, dp in (("jev_head.pt", 8), ("decision_head.pt", 16)):
         head = {"q.weight": torch.zeros(dp, 4), "q.bias": torch.zeros(dp), "k.weight": torch.zeros(dp, 4), "k.bias": torch.zeros(dp)}
         torch.save({"head": head, "head_dim": dp}, tmp_path / name)
+    # An older jev_head.safetensors must not beat decision_head.pt.
+    mx.save_safetensors(
+        str(tmp_path / "jev_head.safetensors"),
+        {"q.weight": mx.zeros((4, 4)), "q.bias": mx.zeros((4,)), "k.weight": mx.zeros((4, 4)), "k.bias": mx.zeros((4,))},
+    )
     assert decision.load_head(tmp_path, 4).w["q.weight"].shape[0] == 16   # decision_head.pt wins
     (tmp_path / "decision_head.pt").unlink()
+    assert decision.load_head(tmp_path, 4).w["q.weight"].shape[0] == 4    # jev_head.safetensors beats jev_head.pt
+    (tmp_path / "jev_head.safetensors").unlink()
     assert decision.load_head(tmp_path, 4).w["q.weight"].shape[0] == 8    # jev_head.pt still loads
+    (tmp_path / "jev_head.pt").unlink()
+    assert decision.load_head(tmp_path, 4) is None                        # no head -> chat-only checkpoint

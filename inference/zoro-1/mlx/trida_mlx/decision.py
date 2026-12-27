@@ -21,8 +21,8 @@ import mlx.core as mx
 import numpy as np
 
 from .decide_request import (DEFAULT_REASONING_TOKEN_LIMIT, MAX_REASONING_TOKENS, MAX_STATE, MAX_BRANCH,
-                            RequestError, SPECIAL, VISION, fit_reasoning, parse, prompt, rows_tokens,
-                            systemone_options, to_answer, with_reasoning)
+                            RequestError, SPECIAL, VISION, fit_reasoning, head_file, parse, prompt,
+                            rows_tokens, systemone_options, to_answer, with_reasoning)
 from .decode import DecodeStats, SamplingParams
 from .engine import IncrementalDetokenizer
 from .vision import image_key, preprocess
@@ -122,22 +122,18 @@ class PointerHead:
 
 
 def load_head(directory, hidden_size=None):
-    directory = Path(directory)
-    # decision_head.* is the released name (Zoro-1 on the Hub); jev_head.* is what training writes
-    def found(ext):
-        names = [directory / f"decision_head{ext}", directory / f"jev_head{ext}"]
-        return next((f for f in names if f.exists()), names[1])
-
-    safe, pt = found(".safetensors"), found(".pt")
-    if safe.exists():
-        weights = mx.load(str(safe))
-    elif pt.exists():
-        saved = load_torch_file(pt)
+    # decision_head.* wins over jev_head.* regardless of extension (.safetensors preferred within each name)
+    try:
+        path = Path(head_file(directory, (".safetensors", ".pt")))
+    except FileNotFoundError:
+        return None
+    if path.suffix == ".safetensors":
+        weights = mx.load(str(path))
+    else:
+        saved = load_torch_file(path)
         weights = {k: mx.array(v) for k, v in saved["head"].items()}
         if weights["q.weight"].shape[0] != saved["head_dim"]:
             raise ValueError("decision head_dim does not match its weights")
-    else:
-        return None
     return PointerHead(weights, hidden_size)
 
 

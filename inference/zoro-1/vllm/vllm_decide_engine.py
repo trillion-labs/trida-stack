@@ -13,8 +13,8 @@ import uuid
 import torch
 
 from decide_engine import (DecideEngine, PointerHead, END_THINK, load_image_processor,
-                           serving_temperatures, head_file)
-from decide_request import MAX_STATE, MAX_BRANCH, VISION, validate_decision_limits
+                           serving_temperatures)
+from decide_request import MAX_STATE, MAX_BRANCH, VISION, head_file, validate_decision_limits
 
 
 def row_prompt(row, image_pad, image=None):
