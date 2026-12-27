@@ -26,7 +26,7 @@ import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from .decision import Decider
+from .decision import Decider, NO_DECISION_HEAD, validate_decision_options
 from .decide_request import (RequestError as DecisionError, parse as parse_decision, systemone_request,
                              systemone_response)
 from .decode import DecodeStats, SamplingParams
@@ -36,6 +36,7 @@ from .parsing import StreamSplitter, parse_tool_calls, split_reasoning, to_opena
 ENGINE: Engine = None  # set in main()
 DECIDER: Optional[Decider] = None  # set when the checkpoint has a pointer head (decision_head.pt or jev_head.pt)
 DEFAULTS: dict = {}
+_DECIDE_HEADERS = {"Deprecation": "true", "Link": '</v1/systemone>; rel="successor-version"'}
 
 
 def _sampling(body: dict) -> SamplingParams:
@@ -358,11 +359,13 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def _sse_start(self):
+    def _sse_start(self, headers: Optional[dict] = None):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Connection", "close")
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
         self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.close_connection = True
@@ -599,7 +602,7 @@ class Handler(BaseHTTPRequestHandler):
     def _systemone(self, body: dict):
         """System One's {"state", "model", "questions"} body; the extensions are /v1/decide's options."""
         if DECIDER is None:
-            raise SystemOneInvalid("this checkpoint has no decision head (decision_head.pt / .safetensors, or jev_head.pt / .safetensors)")
+            return self._json(503, {"detail": [{"loc": ["body"], "msg": NO_DECISION_HEAD, "type": "server_error"}]})
         try:
             request, opts = systemone_request(body, extensions=("threshold", "trida_mode", "stream"),
                                               auto_reasoning=True,
@@ -613,23 +616,29 @@ class Handler(BaseHTTPRequestHandler):
     def _decide(self, body: dict):
         """Deprecated: the SGLang envelope plus optional auto reasoning and SSE progress (use /v1/systemone)."""
         if DECIDER is None:
-            raise BadRequest("this checkpoint has no decision head (decision_head.pt / .safetensors, or jev_head.pt / .safetensors)")
+            return self._json(503, {"error": {"message": NO_DECISION_HEAD, "type": "service_unavailable"}},
+                              _DECIDE_HEADERS)
         if not isinstance(body, dict) or "request" not in body:
             raise BadRequest('body must be {"request": {...}, "reasoning"?: bool | "auto"}')
         try:
             parse_decision(body["request"])
         except DecisionError as error:
             raise BadRequest(str(error)) from error
-        return self._run_decision(body["request"], body, invalid=BadRequest,
-                                  headers={"Deprecation": "true", "Link": '</v1/systemone>; rel="successor-version"'})
+        return self._run_decision(body["request"], body, invalid=BadRequest, headers=_DECIDE_HEADERS)
 
     def _run_decision(self, request: dict, opts: dict, invalid=BadRequest, wrap=None, headers=None):
-        if not isinstance(opts.get("stream", False), bool):
+        stream = opts.get("stream")
+        if stream is not None and not isinstance(stream, bool):
             raise invalid("stream must be a boolean")
+        try:
+            clean = validate_decision_options(
+                opts, reasoning_token_limit=getattr(DECIDER, "reasoning_token_limit", 4096))
+        except DecisionError as error:
+            raise invalid(str(error)) from error
         wrap = wrap or (lambda result: result)
-        kw = dict(reasoning=opts.get("reasoning", False), threshold=opts.get("threshold", 0.7),
-                  max_reasoning_tokens=opts.get("max_reasoning_tokens"),
-                  temperature=opts.get("temperature"), mode=opts.get("trida_mode"))
+        kw = dict(reasoning=clean.get("reasoning", False), threshold=clean.get("threshold", 0.7),
+                  max_reasoning_tokens=clean.get("max_reasoning_tokens"),
+                  temperature=clean.get("temperature"), mode=clean.get("trida_mode"))
         job = _FnJob(lambda emit: DECIDER.decide(request, on_event=emit, **kw))
         WORKER.submit(job)
         if not opts.get("stream"):
@@ -645,7 +654,7 @@ class Handler(BaseHTTPRequestHandler):
                         self._log_record["response"] = response
                         self._write_log()
                     return self._json(200, response, headers)
-        self._sse_start()
+        self._sse_start(headers)
         try:
             while True:
                 kind, *val = job.out.get()
@@ -654,7 +663,7 @@ class Handler(BaseHTTPRequestHandler):
                     break
                 if kind == "done":
                     if val[0] is not None and getattr(self, "_log_record", None) is not None:
-                        self._log_record["response"] = val[0]
+                        self._log_record["response"] = wrap(val[0])
                         self._write_log()
                     break
                 ev, payload = val
