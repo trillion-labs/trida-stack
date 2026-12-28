@@ -36,6 +36,34 @@ class ToyModel(torch.nn.Module):
         return loss, {'diff_loss': loss.detach(), 'ar_loss': loss.detach(), 'ntok': 2}
 
 
+@pytest.mark.parametrize('batches', [[], [None, None]], ids=['empty', 'all-dropped'])
+def test_training_rejects_pass_without_usable_batches(monkeypatch, batches):
+    monkeypatch.setenv('RANK', '3')
+    args = build_parser().parse_args([])
+
+    # Fail promptly instead of hanging if training retries the empty pass.
+    loader = Mock()
+    loader.__iter__ = Mock(side_effect=[iter(batches), AssertionError('retried empty pass')])
+    with pytest.raises(RuntimeError, match=r'rank 3.*no usable batches.*--max_response_length'):
+        trainer.run_training(args, 'cpu', ToyModel(), TrainingLoaders(loader, None), None)
+
+
+def test_training_accumulates_one_usable_batch_per_pass(monkeypatch):
+    args = build_parser().parse_args([])
+    args.grad_accum = 2
+    args.max_steps = 1
+    model = ToyModel()
+    optim = torch.optim.SGD(model.parameters(), lr=args.lr)
+    batch = {k: torch.ones(1, 2, dtype=torch.long) for k in ('input_ids', 'labels', 'attention_mask')}
+    save = Mock()
+    monkeypatch.setattr(trainer, 'save_checkpoint', save)
+
+    trainer.run_training(args, 'cpu', model, TrainingLoaders([None, batch, None], None), optim)
+
+    assert [enabled for event, enabled in model.events if event == 'sync'] == [False, True]
+    save.assert_called_once_with(model, optim, 1, args)
+
+
 @pytest.mark.parametrize('mode', ['text', 'mixed', 'decision'])
 @pytest.mark.parametrize('resume', [False, True])
 def test_training_updates_sync_resume_and_checkpoint_boundaries(monkeypatch, mode, resume):
