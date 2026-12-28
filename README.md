@@ -165,6 +165,7 @@ checkpoint. Details: [`train/README.md`](train/README.md#images-vision-language-
 ```bash
 PYTHONPATH=. torchrun --nproc_per_node=8 train.py \
   --model_id Qwen/Qwen3-4B \
+  --dataset <hf-dataset-or-local-jsonl-dir> \
   --bd_size 32 --ar_loss_weight 0.2 \
   --max_length 32768 --pack \
   --save_dir checkpoints/my-bd-run

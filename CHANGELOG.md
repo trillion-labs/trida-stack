@@ -380,6 +380,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Training no longer destroys the model on one NaN or infinite gradient: that update is skipped and logged, and ten in
+  a row stop the run before another checkpoint is saved.
+- The README's training command now includes the required `--dataset`.
 - `inference/zoro-1/eval.py`: `mmlu_extract` no longer reads the first letter of a word, or the article "a", as the
   choice ("The answer is clearly (D)" gave C, now D). MMLU-Pro accuracy from `eval.py` can differ slightly from
   earlier runs, up or down.
