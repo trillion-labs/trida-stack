@@ -69,6 +69,17 @@ def test_decide_mode_launches_serve_decide():
     assert "30001" in cmd
 
 
+def test_decide_refuses_flags_it_would_ignore(monkeypatch, capsys):
+    import pytest
+    for flag, value in [("--tp", "2"), ("--dtype", "float16"), ("--max-running", "8"), ("--cuda-graph-bs", "1"),
+                        ("--reasoning-parser", "qwen3"), ("--config", "x.yaml")]:
+        monkeypatch.setattr(sys, "argv", ["serve.py", "/ckpt", "--mode", "decide", "--dry-run", flag, value])
+        with pytest.raises(SystemExit) as stop:
+            serve.main()
+        assert stop.value.code == 2
+        assert f"does not support {flag}" in capsys.readouterr().err
+
+
 def test_configs_have_required_keys():
     for y in CONFIGS.glob("*.yaml"):
         text = y.read_text()

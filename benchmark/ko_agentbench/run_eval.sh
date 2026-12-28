@@ -14,6 +14,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
+SCRATCH="${SCRATCH:-$HOME}"   # same default as register_*.sh
 KOAB_DIR="${KOAB_DIR:-$SCRATCH/Ko-AgentBench}"
 
 cd "$REPO"
