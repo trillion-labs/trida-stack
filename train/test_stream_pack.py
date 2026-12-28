@@ -13,6 +13,7 @@ from train.data.text_sft_data import (
     StreamPackedMultiTurnCollator,
     _block_align_doc,
     _stream_first_fit,
+    _to_ids,
     greedy_pack,
 )
 
@@ -146,3 +147,13 @@ def test_row_filled_exactly_to_max_length():
     docs = [make_doc(512, 1), make_doc(512, 2), make_doc(8, 3)]
     rows = list(_stream_first_fit(iter(docs), 1024, buffer_size=4))
     assert [sum(d["input_ids"].shape[0] for d in r) for r in rows] == [1024, 8]
+
+
+def test_to_ids_flattens_every_chat_template_shape():
+    ids = [11, 22, 33]
+    assert _to_ids(ids) == ids
+    assert _to_ids([ids]) == ids
+    assert _to_ids({"input_ids": ids}) == ids
+    assert _to_ids({"input_ids": [ids]}) == ids
+    assert _to_ids(SimpleNamespace(input_ids=ids)) == ids
+    assert _to_ids([]) == []
