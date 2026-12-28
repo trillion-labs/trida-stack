@@ -81,6 +81,30 @@ def save_train_state(model, optim, global_step, args, tag):
     dist.barrier()
 
 
+class _OptimizerLoadPlanner(dcp.DefaultLoadPlanner):
+    """Only omit an entire parameter state when AdamW never initialized it."""
+
+    def __init__(self):
+        super().__init__()
+        self.missing = []
+
+    def set_up_planner(self, state_dict, metadata=None, is_coordinator=False):
+        # The planner runs inside DCP's collective planning step, so failures here
+        # are propagated to all ranks rather than letting one rank skip the load.
+        optim = state_dict["optim"]
+        states = optim["state"]
+        paths = metadata.planner_data.values()
+        saved = {path[2] for path in paths if path[:2] == ("optim", "state")}
+        groups = {path[2] for path in paths if path[:2] == ("optim", "param_groups")}
+        if groups != set(range(len(optim["param_groups"]))) or saved - states.keys():
+            raise ValueError("checkpoint optimizer parameter groups or state do not match the model")
+        self.missing = sorted(states.keys() - saved)
+        for name in self.missing:
+            del states[name]
+        # Keep DefaultLoadPlanner strict for every saved parameter's individual fields.
+        super().set_up_planner(state_dict, metadata, is_coordinator)
+
+
 def load_train_state(model, optim, resume_dir):
     """Restore optimizer state + global_step from a checkpoint dir. Returns the global_step to
     continue from, or 0 (warm restart, fresh optimizer) if the dir has only HF weights."""
@@ -90,8 +114,15 @@ def load_train_state(model, optim, resume_dir):
         log(f"[resume] {resume_dir} has no optimizer state -> WARM restart (fresh optimizer, step 0)")
         return 0
     osd = get_optimizer_state_dict(model, optim)  # template with the right structure
-    dcp.load({"optim": osd}, checkpoint_id=state_dir)
-    set_optimizer_state_dict(model, optim, optim_state_dict=osd)
+    expected_groups = [tuple(group["params"]) for group in osd["param_groups"]]
+    planner = _OptimizerLoadPlanner()
+    dcp.load({"optim": osd}, checkpoint_id=state_dir, planner=planner)
+    if [tuple(group["params"]) for group in osd["param_groups"]] != expected_groups:
+        raise ValueError("checkpoint optimizer parameter groups do not match the model")
+    set_optimizer_state_dict(model, optim, optim_state_dict=osd,
+                             options=StateDictOptions(strict=not planner.missing))
+    if planner.missing:
+        log(f"[resume] starting fresh optimizer state for {', '.join(planner.missing)}")
     with open(meta) as f:
         gs = int(json.load(f)["global_step"])
     log(f"[resume] restored optimizer + resumed at global_step={gs} from {resume_dir}")
