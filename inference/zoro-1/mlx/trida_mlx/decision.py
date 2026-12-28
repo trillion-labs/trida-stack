@@ -21,7 +21,7 @@ import mlx.core as mx
 import numpy as np
 
 from .decide_request import (DEFAULT_REASONING_TOKEN_LIMIT, MAX_REASONING_TOKENS, MAX_STATE, MAX_BRANCH,
-                            RequestError, SPECIAL, VISION, fit_reasoning, head_file, parse, prompt,
+                            RequestError, SPECIAL, VISION, fit_reasoning, head_file, is_finite_number, parse, prompt,
                             rows_tokens, systemone_options, to_answer, with_reasoning)
 from .decode import DecodeStats, SamplingParams
 from .engine import IncrementalDetokenizer
@@ -155,7 +155,7 @@ class Decider:
                 self.temperatures[key] = float(value)
         self.temps = self.temperatures
         self.state_cache = collections.OrderedDict()
-        if not math.isfinite(cache_mb) or cache_mb < 0:
+        if not is_finite_number(cache_mb) or cache_mb < 0:
             raise ValueError("decision cache size must be finite and non-negative")
         self.cache_bytes = int(cache_mb * 1024 * 1024)
         self.cache_reused_tokens = 0

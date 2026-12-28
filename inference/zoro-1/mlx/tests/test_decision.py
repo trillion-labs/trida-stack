@@ -157,6 +157,7 @@ def test_reasoning_and_temperature(decider, monkeypatch):
     [
         {"temperature": 0},
         {"temperature": float("nan")},
+        {"temperature": 10**400},
         {"reasoning": "always"},
         {"max_reasoning_tokens": -1},
     ],

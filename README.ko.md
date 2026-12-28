@@ -160,6 +160,7 @@ Fast-dLLM v2 방식의 블록 디퓨전 SFT를 사용합니다. 각 학습 시�
 ```bash
 PYTHONPATH=. torchrun --nproc_per_node=8 train.py \
   --model_id Qwen/Qwen3-4B \
+  --dataset <hf-dataset-or-local-jsonl-dir> \
   --bd_size 32 --ar_loss_weight 0.2 \
   --max_length 32768 --pack \
   --save_dir checkpoints/my-bd-run

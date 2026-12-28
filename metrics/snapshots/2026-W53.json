@@ -1,0 +1,1168 @@
+{
+  "period": "2026-W53",
+  "measured_at": "2026-12-27T22:19:35.274170+00:00",
+  "repository": "trillion-labs/trida-stack",
+  "definitions": "docs/metrics/README.md",
+  "observation_period": true,
+  "observation_note": "Public since 2026-09-28. The guideline puts a new project in a 4-8 week observation period confirming data quality rather than setting targets, and wants a 90-day baseline before targets are committed. No target is in force.",
+  "metrics": {
+    "M-001_first_human_response": {
+      "value": {
+        "median_business_hours": 1.7,
+        "p90_business_hours": 62.41,
+        "n": 28
+      },
+      "status": "good",
+      "note": null
+    },
+    "M-002_no_response_rate_pct": {
+      "value": 40.4,
+      "status": "good",
+      "numerator": 19,
+      "denominator": 47
+    },
+    "M-003_sla_attainment_pct": {
+      "value": 64.3,
+      "status": "good",
+      "numerator": 18,
+      "denominator": 28,
+      "threshold_business_days": 2,
+      "note": "threshold is PROVISIONAL -- observation period, no committed target"
+    },
+    "C-001_interest_signals": {
+      "value": {
+        "stars": 48,
+        "forks": 22,
+        "watchers": 0
+      },
+      "status": "good",
+      "note": "interest signals, NOT evidence of use (guideline 1.3)"
+    },
+    "C-002_open_issues_including_prs": {
+      "value": 49,
+      "status": "good",
+      "note": "GitHub's open_issues_count includes PRs (guideline 6.3)"
+    }
+  },
+  "internal_series": {
+    "scope": "first-party items (docs/metrics/first-party.txt)",
+    "why": "Reported separately, never merged into M-001..M-003. The external series is the contributor-experience metric; this one is the maintainer-responsiveness metric. Keeping both means a period with no outside contributors still produces a measured number instead of a row of nulls that cannot be told apart from not measuring at all.",
+    "M-101_first_human_response": {
+      "value": {
+        "median_business_hours": 17.48,
+        "p90_business_hours": 174.3,
+        "max_business_hours": 935.48,
+        "n": 57
+      },
+      "status": "good",
+      "note": null
+    },
+    "items": 153,
+    "authors": 6,
+    "responded": 57,
+    "closed_without_an_outside_response": 96,
+    "not_a_rate": "Deliberately a count, not a percentage. Most first-party items are a maintainer opening and merging their own work, which never waited for anyone -- expressing that as a no-response RATE produces a large number that reads as neglect and means nothing. M-002 is the rate that carries meaning, over external items."
+  },
+  "population": {
+    "scope": "external contributors only",
+    "external_items": 47,
+    "external_authors": 15,
+    "internal_items_excluded": 153,
+    "responded": 28,
+    "unanswered": 19
+  },
+  "limitations": [
+    "Business hours exclude weekends but NOT public holidays.",
+    "Bots are excluded by account type and a [bot] login suffix; a human account used for automation would not be caught.",
+    "Response means a comment or review by someone other than the author. A fast formal reply does not imply resolution (guideline appendix B).",
+    "First-party is read from docs/metrics/first-party.txt. Adding someone there moves their items between series, so the list is part of the measurement and changes to it belong in the period review.",
+    "Snapshots before 2026-10-26 split the population from an API lookup a workflow token cannot answer, and are not comparable."
+  ],
+  "items": [
+    {
+      "number": 232,
+      "population": "external",
+      "responded": false
+    },
+    {
+      "number": 231,
+      "population": "external",
+      "responded": true,
+      "business_hours": 0.0
+    },
+    {
+      "number": 230,
+      "population": "external",
+      "responded": false
+    },
+    {
+      "number": 229,
+      "population": "external",
+      "responded": true,
+      "business_hours": 0.0
+    },
+    {
+      "number": 228,
+      "population": "external",
+      "responded": false
+    },
+    {
+      "number": 227,
+      "population": "external",
+      "responded": false
+    },
+    {
+      "number": 226,
+      "population": "external",
+      "responded": false
+    },
+    {
+      "number": 225,
+      "population": "external",
+      "responded": false
+    },
+    {
+      "number": 224,
+      "population": "external",
+      "responded": false
+    },
+    {
+      "number": 223,
+      "population": "external",
+      "responded": false
+    },
+    {
+      "number": 222,
+      "population": "external",
+      "responded": false
+    },
+    {
+      "number": 221,
+      "population": "external",
+      "responded": false
+    },
+    {
+      "number": 220,
+      "population": "external",
+      "responded": false
+    },
+    {
+      "number": 219,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 218,
+      "population": "external",
+      "responded": true,
+      "business_hours": 0.0
+    },
+    {
+      "number": 217,
+      "population": "external",
+      "responded": true,
+      "business_hours": 0.0
+    },
+    {
+      "number": 216,
+      "population": "external",
+      "responded": true,
+      "business_hours": 0.0
+    },
+    {
+      "number": 215,
+      "population": "external",
+      "responded": true,
+      "business_hours": 0.0
+    },
+    {
+      "number": 214,
+      "population": "external",
+      "responded": false
+    },
+    {
+      "number": 213,
+      "population": "external",
+      "responded": false
+    },
+    {
+      "number": 212,
+      "population": "external",
+      "responded": true,
+      "business_hours": 0.0
+    },
+    {
+      "number": 211,
+      "population": "external",
+      "responded": false
+    },
+    {
+      "number": 210,
+      "population": "external",
+      "responded": true,
+      "business_hours": 0.0
+    },
+    {
+      "number": 209,
+      "population": "external",
+      "responded": true,
+      "business_hours": 0.0
+    },
+    {
+      "number": 208,
+      "population": "external",
+      "responded": true,
+      "business_hours": 0.0
+    },
+    {
+      "number": 207,
+      "population": "external",
+      "responded": true,
+      "business_hours": 0.0
+    },
+    {
+      "number": 206,
+      "population": "external",
+      "responded": true,
+      "business_hours": 0.0
+    },
+    {
+      "number": 205,
+      "population": "external",
+      "responded": false
+    },
+    {
+      "number": 204,
+      "population": "external",
+      "responded": true,
+      "business_hours": 19.99
+    },
+    {
+      "number": 203,
+      "population": "external",
+      "responded": true,
+      "business_hours": 30.0
+    },
+    {
+      "number": 202,
+      "population": "external",
+      "responded": true,
+      "business_hours": 52.67
+    },
+    {
+      "number": 201,
+      "population": "external",
+      "responded": true,
+      "business_hours": 56.08
+    },
+    {
+      "number": 200,
+      "population": "external",
+      "responded": true,
+      "business_hours": 57.66
+    },
+    {
+      "number": 199,
+      "population": "external",
+      "responded": true,
+      "business_hours": 59.58
+    },
+    {
+      "number": 198,
+      "population": "external",
+      "responded": false
+    },
+    {
+      "number": 197,
+      "population": "external",
+      "responded": true,
+      "business_hours": 59.69
+    },
+    {
+      "number": 196,
+      "population": "external",
+      "responded": true,
+      "business_hours": 60.18
+    },
+    {
+      "number": 195,
+      "population": "external",
+      "responded": false
+    },
+    {
+      "number": 194,
+      "population": "external",
+      "responded": true,
+      "business_hours": 61.09
+    },
+    {
+      "number": 193,
+      "population": "external",
+      "responded": true,
+      "business_hours": 2.53
+    },
+    {
+      "number": 192,
+      "population": "external",
+      "responded": true,
+      "business_hours": 62.41
+    },
+    {
+      "number": 191,
+      "population": "external",
+      "responded": true,
+      "business_hours": 62.43
+    },
+    {
+      "number": 190,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 189,
+      "population": "external",
+      "responded": false
+    },
+    {
+      "number": 188,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 0.31
+    },
+    {
+      "number": 187,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 5.05
+    },
+    {
+      "number": 186,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 1.04
+    },
+    {
+      "number": 185,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 29.5
+    },
+    {
+      "number": 184,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 42.65
+    },
+    {
+      "number": 183,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 29.51
+    },
+    {
+      "number": 182,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 181,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 180,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 0.99
+    },
+    {
+      "number": 179,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 178,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 62.79
+    },
+    {
+      "number": 177,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 176,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 175,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 174,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 173,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 172,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 62.79
+    },
+    {
+      "number": 171,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 170,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 62.79
+    },
+    {
+      "number": 169,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 62.79
+    },
+    {
+      "number": 168,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 167,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 166,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 164,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 163,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 162,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 161,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 160,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 159,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 158,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 157,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 156,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 155,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 154,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 153,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 152,
+      "population": "external",
+      "responded": true,
+      "business_hours": 0.72
+    },
+    {
+      "number": 151,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 150,
+      "population": "external",
+      "responded": true,
+      "business_hours": 0.87
+    },
+    {
+      "number": 149,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 148,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 1.62
+    },
+    {
+      "number": 147,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 66.8
+    },
+    {
+      "number": 146,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 9.95
+    },
+    {
+      "number": 145,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 144,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 143,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 66.8
+    },
+    {
+      "number": 142,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 66.8
+    },
+    {
+      "number": 141,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 2.55
+    },
+    {
+      "number": 140,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 2.62
+    },
+    {
+      "number": 139,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 138,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 137,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 136,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 135,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 0.02
+    },
+    {
+      "number": 134,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 133,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 132,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 131,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 130,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 2.8
+    },
+    {
+      "number": 127,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 124,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 123,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 122,
+      "population": "external",
+      "responded": true,
+      "business_hours": 448.98
+    },
+    {
+      "number": 121,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 27.4
+    },
+    {
+      "number": 119,
+      "population": "external",
+      "responded": false
+    },
+    {
+      "number": 118,
+      "population": "external",
+      "responded": true,
+      "business_hours": 21.78
+    },
+    {
+      "number": 116,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 115,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 18.56
+    },
+    {
+      "number": 114,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 1.35
+    },
+    {
+      "number": 111,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 606.45
+    },
+    {
+      "number": 110,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 109,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 0.14
+    },
+    {
+      "number": 108,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 2.03
+    },
+    {
+      "number": 107,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 106,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 104,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 102,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 101,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 100,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 98,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 97,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 21.17
+    },
+    {
+      "number": 96,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 0.37
+    },
+    {
+      "number": 95,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 0.47
+    },
+    {
+      "number": 94,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 17.48
+    },
+    {
+      "number": 93,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 0.84
+    },
+    {
+      "number": 92,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 91,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 2.88
+    },
+    {
+      "number": 90,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 0.21
+    },
+    {
+      "number": 89,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 3.41
+    },
+    {
+      "number": 88,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 0.64
+    },
+    {
+      "number": 87,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 5.37
+    },
+    {
+      "number": 86,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 29.3
+    },
+    {
+      "number": 85,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 22.12
+    },
+    {
+      "number": 83,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 25.59
+    },
+    {
+      "number": 82,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 43.34
+    },
+    {
+      "number": 81,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 80,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 0.28
+    },
+    {
+      "number": 74,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 73,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 1.92
+    },
+    {
+      "number": 72,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 0.77
+    },
+    {
+      "number": 70,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 19.07
+    },
+    {
+      "number": 69,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 174.3
+    },
+    {
+      "number": 68,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 21.7
+    },
+    {
+      "number": 67,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 66,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 935.48
+    },
+    {
+      "number": 65,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 64,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 63,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 62,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 61,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 215.21
+    },
+    {
+      "number": 60,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 59,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 58,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 217.2
+    },
+    {
+      "number": 57,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 56,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 55,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 54,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 51,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 46,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 45,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 44,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 42,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 40,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 200.48
+    },
+    {
+      "number": 39,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 151.23
+    },
+    {
+      "number": 38,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 37,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 146.3
+    },
+    {
+      "number": 36,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 35,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 34,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 33,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 32,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 31,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 30,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 29,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 28,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 27,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 26,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 25,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 24,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 23,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 0.09
+    },
+    {
+      "number": 22,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 0.31
+    },
+    {
+      "number": 21,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 6.55
+    },
+    {
+      "number": 20,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 6.56
+    },
+    {
+      "number": 19,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 18,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 17,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 16,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 15,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 14,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 13,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 12,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 6,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 5,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 4,
+      "population": "internal",
+      "responded": true,
+      "business_hours": 91.19
+    },
+    {
+      "number": 3,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 2,
+      "population": "internal",
+      "responded": false
+    },
+    {
+      "number": 1,
+      "population": "internal",
+      "responded": false
+    }
+  ]
+}

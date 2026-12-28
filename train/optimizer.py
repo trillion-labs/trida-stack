@@ -5,6 +5,9 @@ import torch
 from train.distributed import log
 
 
+MAX_NONFINITE_STEPS = 10   # skipped steps in a row before training stops
+
+
 def get_lr(it, max_lr, warmup, total, min_ratio):
     if it < warmup:
         return max_lr * (it + 1) / max(1, warmup)
@@ -31,11 +34,24 @@ def build_optimizer(args, model):
 
 
 def apply_optimizer_step(model, optim, global_step, args):
-    """Schedule LR, clip gradients, update parameters, then clear gradients."""
+    """Schedule LR, clip gradients, update parameters, then clear gradients.
+
+    A NaN or infinite gradient norm skips the update: clipping by it would turn every weight into NaN. The norm is
+    global, so all ranks skip together. MAX_NONFINITE_STEPS skips in a row raise, before another checkpoint is saved.
+    """
     lr = get_lr(global_step, args.lr, args.warmup, args.max_steps, args.lr_min_ratio)
     for g in optim.param_groups:
         g["lr"] = lr * g.get("lr_scale", 1.0)
     gnorm = torch.nn.utils.clip_grad_norm_(model.parameters(), args.grad_clip)
-    optim.step()
+    if math.isfinite(float(gnorm)):
+        optim.step()
+        optim.nonfinite_steps = 0
+    else:
+        optim.nonfinite_steps = getattr(optim, "nonfinite_steps", 0) + 1
+        log(f"[optim] step {global_step}: gradient norm is {float(gnorm)}, update skipped "
+            f"({optim.nonfinite_steps} in a row)")
+        if optim.nonfinite_steps >= MAX_NONFINITE_STEPS:
+            raise RuntimeError(f"gradient norm was not finite for {MAX_NONFINITE_STEPS} steps in a row; stopping. "
+                               "Resume from the last checkpoint, e.g. with a lower --lr.")
     optim.zero_grad(set_to_none=True)
     return lr, gnorm
