@@ -36,8 +36,8 @@ import torch
 import torch.nn as nn
 
 from decide_request import (RequestError, MAX_IMAGE_PIXELS, VISION, MAX_STATE, MAX_BRANCH, fit_reasoning,
-                            is_finite_number, short_repr, validate_decision_limits, image_input, parse, prompt,
-                            rows_tokens, with_reasoning, to_answer)
+                            head_file, is_finite_number, short_repr, validate_decision_limits, image_input,
+                            parse, prompt, rows_tokens, with_reasoning, to_answer)
 
 END_THINK = "</think>"
 # Serving temperatures: logits are divided by T before the softmax. Fit T per checkpoint on held-out calibration
@@ -49,15 +49,6 @@ def _strip_end(text, strip=True):
     for t in ("<|im_end|>", "<|endoftext|>"):
         text = text.replace(t, "")
     return text.strip() if strip else text
-
-
-def head_file(ckpt):
-    """The checkpoint's decision head: decision_head.pt (released checkpoints, e.g. Zoro-1), or jev_head.pt (what
-    training writes, and older releases)."""
-    for name in ("decision_head.pt", "jev_head.pt"):
-        if os.path.exists(os.path.join(ckpt, name)):
-            return os.path.join(ckpt, name)
-    raise FileNotFoundError(f"{ckpt} has no decision head (decision_head.pt or jev_head.pt)")
 
 
 class PointerHead(nn.Module):

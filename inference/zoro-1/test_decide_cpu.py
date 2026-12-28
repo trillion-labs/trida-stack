@@ -788,3 +788,43 @@ def test_systemone_rejects_budget_above_server_cap_before_inference(cap, reasoni
     r = client.post("/v1/systemone", json={**body, "max_reasoning_tokens": cap})
     assert r.status_code == 200, r.text
     assert engine.calls[-1]["budget"] == cap
+
+
+def test_head_file_prefers_name_before_extension_and_matches_other_copies(tmp_path):
+    import ast
+    from pathlib import Path
+    from decide_request import HEAD_FILES, head_file
+
+    with pytest.raises(FileNotFoundError, match="decision_head.pt"):
+        head_file(tmp_path)
+    with pytest.raises(FileNotFoundError, match="decision_head.safetensors, decision_head.pt, jev_head.safetensors, jev_head.pt"):
+        head_file(tmp_path, (".safetensors", ".pt"))
+    for bad_ext in ("", (), [""]):
+        with pytest.raises(ValueError, match="non-empty"):
+            head_file(tmp_path, bad_ext)
+    old_pt, old_safe, new_pt, new_safe = (
+        tmp_path / "jev_head.pt", tmp_path / "jev_head.safetensors",
+        tmp_path / "decision_head.pt", tmp_path / "decision_head.safetensors",
+    )
+    old_pt.write_bytes(b"")
+    assert head_file(tmp_path, (".safetensors", ".pt")) == str(old_pt)
+    old_safe.write_bytes(b"")
+    assert head_file(tmp_path, (".safetensors", ".pt")) == str(old_safe)
+    new_pt.write_bytes(b"")
+    assert head_file(tmp_path) == str(new_pt)
+    assert head_file(tmp_path, (".safetensors", ".pt")) == str(new_pt)
+    new_safe.write_bytes(b"")
+    assert head_file(tmp_path, (".safetensors", ".pt")) == str(new_safe)
+
+    expected = tuple(f"{stem}.pt" for stem in HEAD_FILES)
+    root = Path(__file__).resolve().parents[2]
+    for rel in ("train/models/build.py", "train/tools/export_decision_checkpoint.py", "scripts/export_decision_checkpoint.py"):
+        tree = ast.parse((root / rel).read_text(encoding="utf-8"))
+        found = [
+            tuple(e.value for e in node.elts)
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.Tuple, ast.List)) and node.elts
+            and all(isinstance(e, ast.Constant) and isinstance(e.value, str) for e in node.elts)
+            and any("head.pt" in e.value for e in node.elts)
+        ]
+        assert found == [expected], f"{rel} head list drifted from {expected}: {found}"

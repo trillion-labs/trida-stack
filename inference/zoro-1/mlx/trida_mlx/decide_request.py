@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 
 SPECIAL = ["<|fim_prefix|>", "<|fim_middle|>", "<|box_start|>", "<|box_end|>", "<|fim_suffix|>"]  # state q opt /opt decide
 VISION = ["<|vision_start|>", "<|image_pad|>", "<|vision_end|>"]
+HEAD_FILES = ("decision_head", "jev_head")
 MAX_REASONING_TOKENS = 8192   # largest supported request budget
 DEFAULT_REASONING_TOKEN_LIMIT = 4096
 MAX_STATE, MAX_BRANCH = 7552, 8192   # state tokens, and state + one question, as in training
@@ -446,6 +447,21 @@ def systemone_response(result, model):
             "usage": {"input_tokens": int(usage.get("input_tokens", 0)),
                       "output_tokens": int(usage.get("output_tokens", 0))},
             **{k: v for k, v in result.items() if k not in ("answers", "usage", "model")}}
+
+
+def head_file(ckpt, ext=".pt"):
+    """The checkpoint's decision head: checks HEAD_FILES order (decision_head before jev_head),
+    then extension order when `ext` is a sequence (e.g. (".safetensors", ".pt"))."""
+    exts = (ext,) if isinstance(ext, str) else tuple(ext)
+    if not exts or not all(exts):
+        raise ValueError("ext must be non-empty")
+    for stem in HEAD_FILES:
+        for suffix in exts:
+            path = os.path.join(ckpt, f"{stem}{suffix}")
+            if os.path.exists(path):
+                return path
+    names = ", ".join(f"{stem}{suffix}" for stem in HEAD_FILES for suffix in exts)
+    raise FileNotFoundError(f"{ckpt} has no decision head ({names})")
 
 
 def rows_tokens(rows):

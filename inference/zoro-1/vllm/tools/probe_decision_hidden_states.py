@@ -14,8 +14,8 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(1, str(Path(__file__).resolve().parents[1]))
-from decide_engine import DecideEngine, PointerHead, prefix_prompts, head_file  # noqa: E402
-from decide_request import parse  # noqa: E402
+from decide_engine import DecideEngine, PointerHead, prefix_prompts  # noqa: E402
+from decide_request import head_file, parse  # noqa: E402
 
 
 REQUEST = {
