@@ -57,6 +57,8 @@ What may need a change on your side:
 - Community demos for Zoro-1 (`demo/zoro-1/`), with a guide and templates for adding your own: Zoro Draw (a multiplayer
   drawing game), second-thought (a toy self-driving car) and jev-router (routes prompts by effort and skill). Demos are
   in the repository, not in the release archive.
+- Guides for newcomers: `FAQ.md`, `SUPPORT.md` (where to ask what) and `docs/troubleshooting.md` (error messages and
+  their fixes).
 
 ### Changed
 
