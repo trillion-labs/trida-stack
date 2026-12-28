@@ -405,9 +405,10 @@ class Handler(BaseHTTPRequestHandler):
         return _is_loopback(name) or name in DEFAULTS["allow_hosts"]
 
     def _cors(self):
-        origin = self.headers.get("Origin")
-        if origin is not None and origin in DEFAULTS["allow_origins"]:
-            self.send_header("Access-Control-Allow-Origin", origin)
+        # the allowed value itself, not the caller's copy of it
+        allowed = next((o for o in DEFAULTS["allow_origins"] if o == self.headers.get("Origin")), None)
+        if allowed is not None:
+            self.send_header("Access-Control-Allow-Origin", allowed)
             self.send_header("Vary", "Origin")
 
     def _json(self, code: int, obj: dict, headers: Optional[dict] = None):
