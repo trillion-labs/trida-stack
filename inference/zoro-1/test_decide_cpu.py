@@ -490,7 +490,7 @@ def test_chat_sampling_values():
     client = _client(engine)
     body = {**MSG, "temperature": None, "top_p": None, "max_tokens": None, "top_k": None, "presence_penalty": None}
     assert client.post("/v1/chat/completions", json=body).status_code == 200      # null means "use the default"
-    assert engine.kw["temperature"] == 0.6 and engine.kw["max_new_tokens"] == 2048 and engine.kw["top_k"] == 20
+    assert engine.kw["temperature"] == 0.6 and engine.kw["max_new_tokens"] is None and engine.kw["top_k"] == 20
     assert client.post("/v1/chat/completions", json={**MSG, "temperature": 0, "top_k": 5}).status_code == 200
     assert engine.kw["temperature"] == 0.0 and engine.kw["top_k"] == 5            # 0 is greedy, not "unset"
     for bad in ({"temperature": "hot"}, {"top_k": 2.5}, {"max_tokens": True}):
@@ -838,3 +838,73 @@ def test_head_file_prefers_name_before_extension_and_matches_other_copies(tmp_pa
             and any("head.pt" in e.value for e in node.elts)
         ]
         assert found == [expected], f"{rel} head list drifted from {expected}: {found}"
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_chat_template_tool_result_and_bad_requests(stream):
+    from pathlib import Path
+    from jinja2 import Environment, TemplateError
+
+    def reject(message):
+        raise TemplateError(message)
+
+    template = Environment().from_string(
+        Path(__file__).with_name("mlx").joinpath("tests/fixtures/trida_chat_template.jinja").read_text())
+    engine = _reasoning_engine()
+    engine.tok.apply_chat_template = lambda messages, **kw: template.render(
+        messages=messages, raise_exception=reject, **kw)
+    engine.tok.convert_tokens_to_ids = lambda token: 1
+    prompts, budgets = [], []
+
+    async def generate(input_ids, stream=False, **kw):
+        budgets.append(kw["sampling_params"]["max_new_tokens"])
+        prompts.append(engine.tok.decode(input_ids))
+        result = {"text": "done", "meta_info": {"finish_reason": {"type": "stop"}}}
+
+        async def chunks():
+            yield result
+        return chunks() if stream else result
+
+    engine.engine.async_generate = generate
+    client = _client(engine)
+    fn = {"name": "f", "arguments": '{"n":3}'}
+    messages = [{"role": "system", "content": "first"}, {"role": "developer", "content": "second"},
+                {"role": "user", "content": "go"}, {"role": "system", "content": "later"},
+                {"role": "assistant", "content": None, "tool_calls": [
+                    {"id": "call_1", "type": "function", "function": fn}]},
+                {"role": "tool", "tool_call_id": "call_1", "content": "result"}]
+
+    def post(turn, **options):
+        return client.post("/v1/chat/completions", json={**options, "messages": turn, "tools": TOOLS, "stream": stream,
+                                                       "chat_template_kwargs": {"enable_thinking": False}})
+
+    response = post(messages)
+    assert response.status_code == 200
+    if stream:
+        assert any(e["choices"][0]["delta"].get("content") == "done" for e in _events(response))
+    else:
+        assert response.json()["choices"][0]["message"]["content"] == "done"
+    assert "first\n\nsecond" in prompts[0] and "[System note]\nlater" in prompts[0]
+    assert "<parameter=n>\n3\n</parameter>" in prompts[0] and "<tool_response>\nresult" in prompts[0]
+    assert budgets == [2048]
+    engine.context_length = len(engine.tok(prompts[0]).input_ids) + 3
+    for options in ({}, {"max_tokens": None}, {"max_tokens": 3}):
+        assert post(messages, **options).status_code == 200
+    assert budgets == [2048, 3, 3, 3]
+    response = post(messages, max_tokens=4)
+    assert response.status_code == 400 and "max_tokens" in response.json()["detail"]
+    engine.context_length = 16384
+    for args in ("", "  ", {}):
+        fn["arguments"] = args
+        assert post(messages).status_code == 200
+    assert prompts[-3] == prompts[-2] == prompts[-1]
+    for args in ("{", "[]", "null", None):
+        fn["arguments"] = args
+        response = post(messages)
+        assert response.status_code == 400 and response.json()["detail"].startswith("tool call arguments")
+    response = post([{"role": "assistant", "content": "no user"}])
+    assert response.status_code == 400 and "No user query" in response.json()["detail"]
+    engine.context_length = 8
+    response = post(MSG["messages"])
+    assert response.status_code == 400 and "context length" in response.json()["detail"]
+    assert len(prompts) == 7
