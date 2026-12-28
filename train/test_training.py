@@ -12,7 +12,7 @@ from train import checkpoint, distributed
 from train import train as trainer
 from train.cli import build_parser
 from train.data.loaders import TrainingLoaders
-from train.optimizer import build_optimizer, get_lr
+from train.optimizer import MAX_NONFINITE_STEPS, apply_optimizer_step, build_optimizer, get_lr
 
 
 class ToyModel(torch.nn.Module):
@@ -113,6 +113,45 @@ def test_optimizer_preserves_parameter_group_scales():
     assert optimizer.param_groups[1]['lr_scale'] == 5
     assert get_lr(0, 1, 2, 10, 0.1) == 0.5
     assert get_lr(10, 1, 2, 10, 0.1) == 0.1
+
+
+def _one_step(model, optim, grad):
+    args = SimpleNamespace(lr=0.1, warmup=0, max_steps=1000, lr_min_ratio=1.0, grad_clip=1.0)
+    for p in model.parameters():
+        p.grad = torch.full_like(p, 0.1)
+    model.weight.grad[0, 0] = grad
+    return apply_optimizer_step(model, optim, 0, args)
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf")])
+def test_nonfinite_gradient_skips_the_step(bad):
+    model = torch.nn.Linear(3, 2)
+    optim = torch.optim.AdamW(model.parameters(), lr=0.1)
+    _one_step(model, optim, 0.1)
+    weights = [p.detach().clone() for p in model.parameters()]
+    moments = [optim.state[p]["exp_avg"].clone() for p in model.parameters()]
+
+    _one_step(model, optim, bad)
+
+    assert all(torch.equal(p, w) for p, w in zip(model.parameters(), weights))
+    assert all(torch.equal(optim.state[p]["exp_avg"], m) for p, m in zip(model.parameters(), moments))
+    assert all(p.grad is None for p in model.parameters())   # the bad gradient must not leak into the next step
+
+    _one_step(model, optim, 0.1)
+    assert not torch.equal(model.weight, weights[0])
+    assert all(torch.isfinite(p).all() for p in model.parameters())
+
+
+def test_repeated_nonfinite_gradients_stop_training():
+    model = torch.nn.Linear(3, 2)
+    optim = torch.optim.AdamW(model.parameters(), lr=0.1)
+    for _ in range(MAX_NONFINITE_STEPS - 1):
+        _one_step(model, optim, float("nan"))
+    _one_step(model, optim, 0.1)   # a good step starts the count again
+    for _ in range(MAX_NONFINITE_STEPS - 1):
+        _one_step(model, optim, float("nan"))
+    with pytest.raises(RuntimeError, match="in a row"):
+        _one_step(model, optim, float("nan"))
 
 
 def test_checkpoint_saves_weights_before_optimizer(monkeypatch):
