@@ -179,6 +179,12 @@ What may need a change on your side:
 - Single-turn training keeps Qwen3.5 answers that have no reasoning. They were dropped.
 - Decision servers: numbers that are infinite, not a number or extremely large are refused with a clear error instead
   of failing with a 500.
+- Decision servers: tool use with OpenAI clients works past the first step, and `developer` messages and later system
+  messages are accepted. These requests failed with a 500. Invalid tool arguments, messages the template rejects, and a
+  prompt or `max_tokens` that does not fit the context length now get a 400, before a stream starts.
+- MLX server and Zoro-1 Chat: a `write_file` call cut off by the token limit no longer empties the file. The server drops
+  the unfinished call, keeps complete ones, and reports `finish_reason: "length"` whenever the limit cut the reply. The
+  app refuses `write_file` without `content`.
 - MLX agent: the calculator refuses powers too large to work out, which could hang it.
 - MLX data tools: mining decision logs skips broken records instead of stopping, and reads `/v1/systemone` requests
   correctly. The user simulator reads the first complete JSON object in a reply.
@@ -190,7 +196,7 @@ What may need a change on your side:
   setup scripts do.
 - `benchmark/serving/serve_qwen3_ar_openai.py` starts again. It imported a file that isn't in this repository.
 - Docs: decisions do work on MLX, the MLX server's default context length is 65,536, and the training notebook names the
-  right requirements file.
+  right requirements file. The install steps now include `flash-linear-attention`, which Qwen3.5 training needs.
 
 ### Security
 
