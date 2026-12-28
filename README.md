@@ -269,6 +269,7 @@ data/                    dataset download scripts + catalog
 ## Install
 ```bash
 pip install -r requirements.txt              # training stack
+pip install flash-linear-attention           # only to train Qwen3.5 models
 pip install -r inference/zoro-1/requirements.txt    # serving/eval client
 ```
 Serving needs the diffusion-serving **SGLang** backend — install separately (not vendored here);

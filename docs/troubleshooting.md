@@ -23,9 +23,8 @@ They are for noncommercial use only: [Third-party kernels](../README.md#third-pa
 
 **`` Qwen3.5 linear-attention layers need `fla` (flash-linear-attention) + `causal_conv1d` ``**
 
-These two packages are not in `requirements.txt`. Install them in the environment you train with, following
-[flash-linear-attention](https://github.com/fla-org/flash-linear-attention) and
-[causal-conv1d](https://github.com/Dao-AILab/causal-conv1d).
+Run `pip install flash-linear-attention` in the environment you train with. `requirements.txt` does not include it. The
+message also names `causal_conv1d`, but that package is optional.
 
 **`--dataset is required (unless --decision_only)`**
 

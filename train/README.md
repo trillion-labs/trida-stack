@@ -154,6 +154,9 @@ It clones `yuchen-zhu-zyc/HybridDiffusion@6ca547a`, copies the kernel package in
 and `LICENSE.HybridDiffusion` / `NOTICE.HybridDiffusion` / `VENDORED.md` for the license terms —
 the fetched code is noncommercial and not covered by this repo's license.
 
+They also need `fla`, which `requirements.txt` does not include: `pip install flash-linear-attention`. Without it, Qwen3.5
+training stops with an `ImportError`. The message also names `causal_conv1d`, but that package is optional.
+
 Once fetched, the kernels are relative-import-only and self-contained (torch + triton + fla). Note
 for anyone debugging them: test through the real model path — synthetic random `g` (the log-decay
 gate must be ≤ 0) produces garbage that looks like kernel bugs.
