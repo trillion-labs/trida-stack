@@ -74,6 +74,25 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(Calculator.format(4.0), "4")
     }
 
+    func testWriteRequiresExplicitContent() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("notes.txt")
+        try "keep".write(to: file, atomically: true, encoding: .utf8)
+        let tools = AgentTools(root: root, allowShell: false, allowWrite: true)
+        let missing = ToolCall(id: "1", name: "write_file", arguments: #"{"path":"notes.txt"}"#)
+        XCTAssertTrue(tools.describe(missing).contains("content"))
+        let error = await tools.call(missing)
+        XCTAssertTrue(error.hasPrefix("error:"), error)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "keep")
+
+        let empty = ToolCall(id: "2", name: "write_file", arguments: #"{"path":"notes.txt","content":""}"#)
+        let result = await tools.call(empty)
+        XCTAssertTrue(result.hasPrefix("wrote 0 chars"), result)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "")
+    }
+
     func testWorkspaceConfinement() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("trida-tools-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

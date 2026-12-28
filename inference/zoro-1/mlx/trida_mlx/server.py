@@ -618,19 +618,18 @@ class Handler(BaseHTTPRequestHandler):
 
         if not body.get("stream"):
             text, stats = self._run(prompt, body, sp, lambda d: None)
+            truncated = stats.finish_reason in ("length", "repetition")
             reasoning, content = split_reasoning(text, started_in_think)
             calls = []
             if tools and not no_calls:
-                content, calls = parse_tool_calls(content, tools)
+                content, calls = parse_tool_calls(content, tools, truncated=truncated)
             self._log_response(text, content, reasoning, calls, stats)
             msg = {"role": "assistant", "content": content or (None if calls else "")}
             if reasoning:
                 msg["reasoning_content"] = reasoning
-            # the loop guard cut the reply short: report it as cut ("length"), not as a natural end
-            finish = "length" if stats.finish_reason == "repetition" else stats.finish_reason
             if calls:
                 msg["tool_calls"] = to_openai_tool_calls(calls)
-                finish = "tool_calls"
+            finish = "length" if truncated else "tool_calls" if calls else stats.finish_reason
             return self._json(200, {"id": rid, "object": "chat.completion", "created": created, "model": model,
                                     "choices": [{"index": 0, "message": msg, "finish_reason": finish}],
                                     "usage": self._usage(stats)})
@@ -654,17 +653,16 @@ class Handler(BaseHTTPRequestHandler):
 
         chunk({"role": "assistant", "content": ""})
         raw, stats = self._run(prompt, body, sp, lambda d: emit(splitter.feed(d)), keepalive=keepalive)
-        rest, calls = splitter.finish(tools if not no_calls else None)
+        truncated = stats.finish_reason in ("length", "repetition")
+        rest, calls = splitter.finish(tools if not no_calls else None, truncated=truncated)
         emit(rest)
         if getattr(self, "_log_record", None) is not None:
             r, c = split_reasoning(raw, started_in_think)
             self._log_response(raw, parse_tool_calls(c, tools)[0] if tools else c, r, calls, stats)
-        # the loop guard cut the reply short: report it as cut ("length"), not as a natural end
-        finish = "length" if stats.finish_reason == "repetition" else stats.finish_reason
         if calls:
             tcs = to_openai_tool_calls(calls)
             chunk({"tool_calls": [dict(tc, index=i) for i, tc in enumerate(tcs)]})
-            finish = "tool_calls"
+        finish = "length" if truncated else "tool_calls" if calls else stats.finish_reason
         chunk({}, finish)
         if (body.get("stream_options") or {}).get("include_usage", True):
             self._sse({"id": rid, "object": "chat.completion.chunk", "created": created, "model": model,

@@ -78,16 +78,18 @@ def _xml_args(body: str, ptypes: dict) -> dict:
     return a
 
 
-def parse_tool_calls(text: str, tools=None) -> tuple[str, list]:
+def parse_tool_calls(text: str, tools=None, *, truncated=False) -> tuple[str, list]:
     """Returns (content_without_tool_calls, [{"name", "arguments"(dict)}]).
 
     Besides ``<tool_call>`` blocks, bare qwen3-coder ``<function=NAME>...</function>`` blocks count as calls
     when NAME is one of ``tools`` (the model sometimes drops the wrapper after its first call); a stray
-    ``</tool_call>`` is dropped from the content."""
+    ``</tool_call>`` is dropped from the content. On truncation, require explicit closing tags."""
     types = _param_types(tools)
     calls = []
     order = []                                   # (position, call), so wrapped and bare calls keep their order
     for m in re.finditer(r"<tool_call>\s*(.*?)\s*(?:</tool_call>|$)", text, re.DOTALL):
+        if truncated and not m.group().endswith(TC_CLOSE):
+            continue
         block = m.group(1)
         # What the block starts with decides the format, since either can quote the other: an XML <parameter> can
         # hold a JSON object with a "name" key (a chart series, say), and a JSON argument can hold the text
@@ -103,6 +105,8 @@ def parse_tool_calls(text: str, tools=None) -> tuple[str, list]:
             order.append((m.start(), {"name": obj["name"], "arguments": args if isinstance(args, dict) else {}}))
             continue
         for fm in _BARE_FN.finditer(block):
+            if truncated and not fm.group().endswith(FN_CLOSE):
+                continue
             name = fm.group(1).strip()
             order.append((m.start() + fm.start(), {"name": name, "arguments": _xml_args(fm.group(2), types.get(name, {}))}))
     content = re.sub(r"<tool_call>.*?(?:</tool_call>|$)", "", text, flags=re.DOTALL)
@@ -111,6 +115,8 @@ def parse_tool_calls(text: str, tools=None) -> tuple[str, list]:
         # scan of the text with the wrapped blocks blanked out (same length)
         blank = re.sub(r"<tool_call>.*?(?:</tool_call>|$)", lambda x: " " * len(x.group(0)), text, flags=re.DOTALL)
         for fm in _BARE_FN.finditer(blank):
+            if truncated and not fm.group().endswith(FN_CLOSE):
+                continue
             name = fm.group(1).strip()
             if name in types:
                 order.append((fm.start(), {"name": name, "arguments": _xml_args(fm.group(2), types.get(name, {}))}))
@@ -223,7 +229,9 @@ class StreamSplitter:
                     continue
                 return out
             if self.parse_tools:
-                self.buf = self.buf.replace(TC_CLOSE, "")          # a stray close after a bare call
+                # Strip stray closes after bare calls, preserving calls wholly inside this delta.
+                prefix, opener, rest = self.buf.partition(TC_OPEN)
+                self.buf = prefix.replace(TC_CLOSE, "") + opener + rest
                 i, f = self.buf.find(TC_OPEN), self.buf.find(FN_OPEN)
                 if i >= 0 and (f < 0 or i < f):
                     if self.buf[:i]:
@@ -249,7 +257,7 @@ class StreamSplitter:
             self.buf = self.buf[len(emit):]
             return out
 
-    def finish(self, tools=None) -> tuple[list[tuple[str, str]], list]:
+    def finish(self, tools=None, *, truncated=False) -> tuple[list[tuple[str, str]], list]:
         out = []
         if self.phase == "think" and self.buf:
             out.append(("reasoning", self.buf))
@@ -257,6 +265,6 @@ class StreamSplitter:
             self._content(out, self.buf)
         self.buf = ""
         open_text = (TC_OPEN + self.tool_text if self.bare else self.tool_text) if self.in_tool else ""
-        tool_src = self.closed_tools + open_text
-        calls = parse_tool_calls(tool_src, tools)[1] if tool_src else []
+        tool_src = self.closed_tools if truncated else self.closed_tools + open_text
+        calls = parse_tool_calls(tool_src, tools, truncated=truncated)[1] if tool_src else []
         return out, calls
