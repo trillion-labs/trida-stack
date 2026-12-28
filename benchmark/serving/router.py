@@ -4,7 +4,8 @@
 An OpenAI client points at ONE base_url, so this fans `/v1/completions` and `/v1/chat/completions`
 requests across the per-GPU replicas started by `serve_trida_openai.py`. Blocking (GPU-bound)
 generate on each replica is serialized there; the router just distributes concurrent requests
-round-robin, failing over to a healthy replica on error/non-2xx/non-JSON.
+round-robin, failing over to another replica on errors, 5xx, 408/429, or non-JSON 2xx,
+and returning other 4xx responses as-is without retrying.
 
 Usage:
     python router.py --port 8000 --upstreams http://localhost:8001,http://localhost:8002,...
@@ -20,16 +21,18 @@ before the tool-call and reasoning parsers dropped it (benchmark/agentic/empty_r
 """
 import argparse
 import asyncio
-import itertools
 import json
 import os
 import threading
 import time
 
 import httpx
-import uvicorn
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+
+# 408 (Request Timeout) and 429 (Too Many Requests) can be per-replica transient conditions;
+# all other 4xx responses indicate a client/request error and are returned as-is without retrying.
+RETRYABLE_4XX = {408, 429}
 
 
 def parse_args():
@@ -42,7 +45,7 @@ def parse_args():
 
 
 def build_app(upstreams, timeout, health_interval=10.0):
-    cycle = itertools.cycle(upstreams)
+    rr = 0
     lock = threading.Lock()
     client = httpx.AsyncClient(timeout=timeout)
     app = FastAPI()
@@ -71,13 +74,20 @@ def build_app(upstreams, timeout, health_interval=10.0):
     async def start_health_loop():
         asyncio.create_task(health_loop())
 
-    def next_upstream():
+    def ordered_upstreams():
+        nonlocal rr
+        good = [u for u in upstreams if u in healthy]
+        bad = [u for u in upstreams if u not in healthy]
         with lock:
-            for _ in range(len(upstreams)):
-                up = next(cycle)
-                if up in healthy or not healthy:
-                    return up
-            return next(cycle)
+            idx = rr
+            rr += 1
+        if good:
+            g = idx % len(good)
+            good = good[g:] + good[:g]
+        if bad:
+            b = idx % len(bad)
+            bad = bad[b:] + bad[:b]
+        return good + bad
 
     @app.get("/v1/models")
     async def models():
@@ -125,16 +135,21 @@ def build_app(upstreams, timeout, health_interval=10.0):
             except Exception:
                 pass
         last_err = None
-        # Try replicas round-robin, failing over to a healthy one if a replica errors, returns
-        # non-2xx (e.g. OOM), or sends a non-JSON body — so one bad replica doesn't 500 the request.
-        for _ in range(len(upstreams)):
-            up = next_upstream()
+        # Try each replica at most once, healthy ones first and rotated round-robin. Return
+        # non-retryable 4xx responses as-is; fail over on errors, 5xx, 408/429, or non-JSON 2xx.
+        for up in ordered_upstreams():
             try:
                 r = await client.post(f"{up}{path}", content=body,
                                       headers={"content-type": "application/json"})
             except Exception as e:  # connection refused / timeout / dead replica
                 last_err = f"{up}: {e}"
                 continue
+            if 400 <= r.status_code < 500 and r.status_code not in RETRYABLE_4XX:
+                return Response(
+                    content=r.content,
+                    status_code=r.status_code,
+                    media_type=r.headers.get("content-type"),
+                )
             if r.status_code // 100 != 2:
                 last_err = f"{up}: HTTP {r.status_code}"
                 continue
@@ -160,6 +175,8 @@ def build_app(upstreams, timeout, health_interval=10.0):
 
 
 if __name__ == "__main__":
+    import uvicorn
+
     args = parse_args()
     ups = [u.strip().rstrip("/") for u in args.upstreams.split(",") if u.strip()]
     uvicorn.run(build_app(ups, args.timeout), host=args.host, port=args.port, log_level="warning")
