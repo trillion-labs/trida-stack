@@ -137,6 +137,8 @@ What may need a change on your side:
   writing. The export recorded the type of the first tensor only.
 - Licensing: the lines we add in our patches to the HybridDiffusion kernels are Apache-2.0. The patched kernels stay
   PolyForm Noncommercial, so two-stream training and diffusion serving are still noncommercial-only (`COMPLIANCE.md`).
+- `inference/zoro-1/serve.py --mode decide` stops with an error for options it can't use (`--tp`, `--dtype`,
+  `--max-running`, `--cuda-graph-bs`, `--config`, `--reasoning-parser`). They were ignored without a message.
 
 ### Deprecated
 
@@ -182,6 +184,11 @@ What may need a change on your side:
 - GravityOCR: `setup.sh` and `verify_fetch.sh` work without GNU `install -D`.
 - `tools/check_advisories.py` handles empty lists and YAML timestamps in a report, and fails when a grype report has no
   `matches` list.
+- `run_eval.sh` for FunctionChat, Ko-AgentBench and τ²-bench runs without `SCRATCH` set and uses the home folder, as the
+  setup scripts do.
+- `benchmark/serving/serve_qwen3_ar_openai.py` starts again. It imported a file that isn't in this repository.
+- Docs: decisions do work on MLX, the MLX server's default context length is 65,536, and the training notebook names the
+  right requirements file.
 
 ### Security
 
