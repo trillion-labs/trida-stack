@@ -118,7 +118,7 @@ of the prompt came from the cache.
     reference list are dropped. Plain http is upgraded to https except on your own network. Each page's
     whole text is saved in the scratch folder.
   - Opening a page asks first in manual mode; in auto mode Zoro-1 judges it, and addresses on your own
-    network always ask.
+    network always ask, also when a link leads there. A page that redirects to your own network isn't opened.
   - The system prompt gives today's date and asks the model to look up facts that may have changed, to
     answer only from what the page says, and to quote the line it used.
   - After a web lookup, the reply check adds "backed by the pages". It fails when the reply states current

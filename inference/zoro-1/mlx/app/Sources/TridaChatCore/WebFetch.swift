@@ -7,11 +7,12 @@ public enum WebFetch {
     public static let timeout: TimeInterval = 25
 
     enum FetchError: LocalizedError {
-        case badURL(String), notText(String), http(Int)
+        case badURL(String), notText(String), http(Int), redirect
         var errorDescription: String? {
             switch self {
             case let .badURL(s): return "not an http(s) URL: \(s)"
             case let .notText(t): return "the page is not text (\(t)); download it with run_shell instead"
+            case .redirect: return "the page redirects to the user's own network or to something other than a web page; it was not opened"
             case let .http(c): return "the server answered HTTP \(c)"
             }
         }
@@ -58,12 +59,46 @@ public enum WebFetch {
 
     /// localhost and private, link-local or loopback addresses (the user's own machine and network).
     public static func isPrivate(_ u: URL) -> Bool {
-        guard let h = u.host?.lowercased() else { return false }
-        if h == "localhost" || h.hasSuffix(".local") || h.hasSuffix(".localhost") || h == "::1" || h == "0.0.0.0" { return true }
-        let p = h.split(separator: ".").compactMap { Int($0) }
-        guard p.count == 4 else { return false }
-        return p[0] == 10 || p[0] == 127 || (p[0] == 172 && (16...31).contains(p[1])) || (p[0] == 192 && p[1] == 168)
-            || (p[0] == 169 && p[1] == 254)
+        guard var h = u.host?.lowercased() else { return false }
+        while h.hasSuffix(".") { h.removeLast() }
+        if h == "fritz.box" || [".local", ".localhost", ".lan", ".internal", ".home.arpa"].contains(where: h.hasSuffix) { return true }
+        // inet_aton also reads the short, hex, octal and one-number forms (127.1, 0x7f.0.0.1, 2130706433)
+        var v4 = in_addr()
+        if inet_aton(h, &v4) != 0 { return isPrivate(v4: UInt32(bigEndian: v4.s_addr)) }
+        var v6 = in6_addr()
+        guard inet_pton(AF_INET6, String(h.prefix { $0 != "%" }), &v6) == 1 else {
+            return !h.contains(".")          // localhost, router: only the own network answers to a bare name
+        }
+        let b = withUnsafeBytes(of: &v6) { Array($0) }
+        if b[0..<10].allSatisfy({ $0 == 0 }), b[10] == b[11], b[10] == 0 || b[10] == 0xff {     // ::1, ::, ::ffff:a.b.c.d
+            return isPrivate(v4: b[12...].reduce(0) { $0 << 8 | UInt32($1) })
+        }
+        return b[0] & 0xfe == 0xfc || (b[0] == 0xfe && b[1] & 0xc0 == 0x80)                      // fc00::/7, fe80::/10
+    }
+
+    private static func isPrivate(v4 a: UInt32) -> Bool {
+        [(0, 8), (10 << 24, 8), (127 << 24, 8), (172 << 24 | 16 << 16, 12), (192 << 24 | 168 << 16, 16),
+         (169 << 24 | 254 << 16, 16), (100 << 24 | 64 << 16, 10)].contains { (net: UInt32, bits: UInt32) in
+            a >> (32 - bits) == net >> (32 - bits)
+        }
+    }
+
+    /// Whether a page may redirect there. The user (or auto mode) approved `from`: a public page must not send the
+    /// request on to the own network, nor one local machine to another.
+    static func mayFollow(from: URL, to: URL) -> Bool {
+        guard ["http", "https"].contains(to.scheme?.lowercased() ?? "") else { return false }
+        return !isPrivate(to) || from.host?.lowercased() == to.host?.lowercased()
+    }
+
+    private final class Redirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        let from: URL
+        private(set) var refused = false     // set before the task ends, read after
+        init(from: URL) { self.from = from }
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            refused = request.url.map { WebFetch.mayFollow(from: from, to: $0) } != true
+            completionHandler(refused ? nil : request)
+        }
     }
 
     /// Downloads `s` and reads it into a `WebPage` (see `WebBrowser` for how the model navigates it).
@@ -77,7 +112,9 @@ public enum WebFetch {
         var req = URLRequest(url: u, timeoutInterval: timeout)
         req.setValue("Zoro-1-Chat/0.4 (on-device assistant; macOS)", forHTTPHeaderField: "User-Agent")
         req.setValue("text/html,application/json,text/plain;q=0.9,*/*;q=0.5", forHTTPHeaderField: "Accept")
-        let (data, resp) = try await URLSession.shared.data(for: req)
+        let redirects = Redirects(from: u)
+        let (data, resp) = try await URLSession.shared.data(for: req, delegate: redirects)
+        if redirects.refused { throw FetchError.redirect }
         let http = resp as? HTTPURLResponse
         if let c = http?.statusCode, !(200..<300).contains(c) { throw FetchError.http(c) }
         let type = (http?.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()

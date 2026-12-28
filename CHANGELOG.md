@@ -418,6 +418,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- MLX server: web pages can no longer call it. It sent `Access-Control-Allow-Origin: *`, so any site open in the
+  user's browser could use the model and read the replies. Requests with an `Origin` are refused unless
+  `--allow-origin` names it, and on a loopback address the `Host` must be local too. **Breaking:** a browser UI needs
+  `--allow-origin <its origin>`, a client that uses another
+  host name for this machine needs `--allow-host`, and image sources that are local paths need `--allow-local-images`.
+- Zoro-1 Chat: a command run in the read-only sandbox can no longer leave code that a later approved command runs, and
+  its `git` ignores the repository's `core.fsmonitor`. Auto mode now asks for risky commands however they are written
+  (`/bin/rm`, `sh -c`, `git -C . push`), and for links and redirects to the user's own network.
+- Decisions with reasoning: control tokens (`<|im_end|>`) in a request's state or questions are neutralised, as they
+  already were without reasoning. Such text could add a system message of its own.
 - `filelock` 4.3.0 everywhere: 17 advisories published 2026-12-04 (GHSA-v72p-9mx4-gh3c and others) affect
   every earlier version, and failed the weekly advisory scan on main. The root `requirements.txt` floor and
   `requirements-lock.txt`, and the GravityOCR server lock (`inference/gravityocr/sglang`, regenerated with

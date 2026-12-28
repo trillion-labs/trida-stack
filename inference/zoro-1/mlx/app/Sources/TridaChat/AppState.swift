@@ -946,7 +946,7 @@ final class AppState: ObservableObject {
                         ok = true
                     } else {
                         setRun(chatID, reply.id, call.id) { $0.status = .waitingForApproval }
-                        ok = await requestApproval(call, reason: reason)
+                        ok = await requestApproval(call, tools: tools, reason: reason)
                     }
                     if !ok {
                         result = "user denied"
@@ -1009,8 +1009,8 @@ final class AppState: ObservableObject {
         }
     }
 
-    private func requestApproval(_ call: ToolCall, reason: String? = nil) async -> Bool {
-        var req = ApprovalRequest(toolName: call.name, detail: AgentTools.describe(call))
+    private func requestApproval(_ call: ToolCall, tools: AgentTools, reason: String? = nil) async -> Bool {
+        var req = ApprovalRequest(toolName: call.name, detail: tools.describe(call))
         if let reason { req.caption = "Auto mode is asking: \(reason)" }
         return await requestApproval(req)
     }

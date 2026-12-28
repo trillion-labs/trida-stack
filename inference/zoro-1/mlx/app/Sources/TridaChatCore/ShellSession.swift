@@ -23,12 +23,14 @@ public final class ShellSession: @unchecked Sendable {
     /// Output longer than head + tail characters keeps its start and end.
     public static let headChars = 4000, tailChars = 8000
 
+    private let root: URL
     private let dir: URL
     private let cwdFile: URL
     private let envFile: URL
     private let scratch: URL?
 
     init(root: URL, scratch: URL? = nil) {
+        self.root = root
         self.scratch = scratch
         dir = FileManager.default.temporaryDirectory.appendingPathComponent("zoro-shell-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -46,7 +48,9 @@ public final class ShellSession: @unchecked Sendable {
 
     /// Runs `command`; returns its combined output (start and end kept when long) and the exit status.
     /// `sandboxIn`: run it in the macOS sandbox (see `sandboxProfile`) with that workspace, for commands that run
-    /// without asking. Approved commands run as the user, unsandboxed.
+    /// without asking. Approved commands run as the user, unsandboxed, and load the saved environment: so a
+    /// sandboxed command can read the session's files but never write them. It writes only to a folder of its own,
+    /// removed afterwards, and all that is taken back from there is the directory a `cd` moved to.
     public func run(_ command: String, timeout: TimeInterval = defaultTimeout, sandboxIn workspace: URL? = nil)
         async throws -> String {
         let t = min(max(timeout, 1), Self.maxTimeout)
@@ -59,30 +63,36 @@ public final class ShellSession: @unchecked Sendable {
             try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
             return "export SCRATCH=\(Self.quote(url.path))"
         } ?? ":"
+        let box = dir.appendingPathComponent("box-\(UUID().uuidString)")
+        let boxCwd = box.appendingPathComponent("cwd")
+        if workspace != nil { try FileManager.default.createDirectory(at: box, withIntermediateDirectories: true) }
+        defer { try? FileManager.default.removeItem(at: box) }
         // Restore, run, save (the trap also saves after `exit`). Sandboxed: no rc files (they live in the home
         // directory, which the sandbox hides), no zsh glob qualifiers (they run code), git without the user's
-        // config (also hidden), Homebrew on PATH, and temporary files in the session directory (the only place
-        // it can write; `sort` on a large input needs one). These variables are not saved for later commands.
+        // config (also hidden) and without the programs a repository's own config can name for `git status`,
+        // Homebrew on PATH, and temporary files in its own folder (`sort` on a large input needs one).
         let sandboxed = workspace != nil
         let setup = sandboxed
-            ? "export PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"\nsetopt no_bare_glob_qual\n"
-                + "export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1\n"
-            : ""
-        let tmp = sandboxed ? "export TMPDIR=\(Self.quote(dir.path))" : ":"
-        let save = sandboxed ? "unset GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM TMPDIR; " : ""
+            ? "export PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"\nsetopt no_bare_glob_qual\n" : ""
+        let own = sandboxed
+            ? "export TMPDIR=\(Self.quote(box.path)) GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_COUNT=2 "
+                + "GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=false "
+                + "GIT_CONFIG_KEY_1=core.hooksPath GIT_CONFIG_VALUE_1=/dev/null"
+            : ":"
+        let save = sandboxed ? "builtin pwd > \(Self.quote(boxCwd.path))" : "pwd > \(cf); export -p > \(ef)"
         let script = """
             \(setup)[ -f \(ef) ] && source \(ef) 2>/dev/null
             \(sc)
-            \(tmp)
-            cd \(cwd) 2>/dev/null || cd ~
-            trap 'pwd > \(cf); \(save)export -p > \(ef)' EXIT
+            \(own)
+            cd \(cwd) 2>/dev/null || cd \(Self.quote(root.path)) 2>/dev/null || cd ~
+            trap \(Self.quote(save)) EXIT
             \(command)
             """
         let handle = try FileHandle(forWritingTo: out)
         let p = Process()
         if let workspace {
             p.executableURL = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
-            p.arguments = ["-p", Self.sandboxProfile(workspace: workspace, session: dir, scratch: scratch), "/bin/zsh", "-fc", script]
+            p.arguments = ["-p", Self.sandboxProfile(workspace: workspace, session: dir, box: box, scratch: scratch), "/bin/zsh", "-fc", script]
         } else {
             p.executableURL = URL(fileURLWithPath: "/bin/zsh")
             p.arguments = ["-lc", script]
@@ -106,6 +116,14 @@ public final class ShellSession: @unchecked Sendable {
             }
         }
         try? handle.close()
+        if sandboxed, command.range(of: #"(^|[\s;&|])cd(\s|$)"#, options: .regularExpression) != nil,
+           let to = try? String(contentsOf: boxCwd, encoding: .utf8).trimmingCharacters(in: .newlines) {
+            var isDir: ObjCBool = false
+            let real = Self.realPath(URL(fileURLWithPath: to)) + "/", boxReal = Self.realPath(box) + "/"
+            if to.hasPrefix("/"), !real.hasPrefix(boxReal), FileManager.default.fileExists(atPath: to, isDirectory: &isDir), isDir.boolValue {
+                try? to.write(to: cwdFile, atomically: true, encoding: .utf8)
+            }
+        }
         let text = (try? String(contentsOf: out, encoding: .utf8)) ?? ""
         var body = Self.clip(text)
         if timedOut.on { body += (body.isEmpty ? "" : "\n") + "(stopped after \(Int(t)) s; pass a larger timeout, up to \(Int(Self.maxTimeout)))" }
@@ -203,11 +221,11 @@ public final class ShellSession: @unchecked Sendable {
     // MARK: - sandbox
 
     /// The sandbox for commands that run without asking: no network, no Apple Events (no scripting other apps),
-    /// no screenshots, writes only to this session's own directory, and of the home directory only the workspace
+    /// no screenshots, writes only to `box` (one command's own folder), and of the home directory only the workspace
     /// can be read (never ~/.ssh, ~/.aws, ~/.gnupg, keychains, even when the workspace is the home directory).
     /// Paths are resolved first: the sandbox matches real paths (/var is /private/var).
     /// `scratch`: the chat's scratch folder, readable too (the model is told to keep notes and long outputs there).
-    static func sandboxProfile(workspace: URL, session: URL, scratch: URL? = nil) -> String {
+    static func sandboxProfile(workspace: URL, session: URL, box: URL, scratch: URL? = nil) -> String {
         func real(_ u: URL) -> String { quoted(realPath(u)) }
         let home = URL(fileURLWithPath: realPath(FileManager.default.homeDirectoryForCurrentUser))
         let secrets = [".ssh", ".aws", ".gnupg", ".config", ".netrc", ".docker", ".kube", "Library/Keychains",
@@ -223,7 +241,7 @@ public final class ShellSession: @unchecked Sendable {
             (deny appleevent-send)
             (deny process-exec (literal "/usr/sbin/screencapture"))
             (deny file-write*)
-            (allow file-write* (subpath \(real(session))) (literal "/dev/null"))
+            (allow file-write* (subpath \(real(box))) (literal "/dev/null"))
             (deny file-read-data (subpath \(quoted(home.path))))
             (allow file-read-data (subpath \(real(workspace))) (subpath \(real(session)))\(readScratch))
             (deny file-read-data \(secrets))

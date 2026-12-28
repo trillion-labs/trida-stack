@@ -175,6 +175,19 @@ public struct AgentTools: Sendable {
         return p + " Be concise."
     }
 
+    /// The address an open_link call goes to: the model names a link by its text or number.
+    public func linkAddress(_ call: ToolCall) -> String? {
+        guard let ref = call.argumentDict["link"] as? String else { return nil }
+        return WebSession.session(shellSession).current?.link(ref)?.url
+    }
+
+    /// As the static `describe`, with the address a link goes to.
+    public func describe(_ call: ToolCall) -> String {
+        let text = Self.describe(call)
+        guard call.name == "open_link", let u = linkAddress(call), !text.hasSuffix(u) else { return text }
+        return text + "\n\n" + u
+    }
+
     /// One-line description of a call, shown in the approval prompt.
     public static func describe(_ call: ToolCall) -> String {
         let a = call.argumentDict
