@@ -21,15 +21,29 @@ import mlx.core as mx
 import numpy as np
 
 from .decide_request import (DEFAULT_REASONING_TOKEN_LIMIT, MAX_REASONING_TOKENS, MAX_STATE, MAX_BRANCH,
-                            RequestError, SPECIAL, VISION, fit_reasoning, parse, prompt, rows_tokens,
-                            to_answer, with_reasoning)
+                            RequestError, SPECIAL, VISION, fit_reasoning, is_finite_number, parse, prompt,
+                            rows_tokens, systemone_options, to_answer, with_reasoning)
 from .decode import DecodeStats, SamplingParams
 from .engine import IncrementalDetokenizer
 from .vision import image_key, preprocess
 
 
+NO_DECISION_HEAD = (
+    "this checkpoint has no decision head (decision_head.pt / .safetensors, or jev_head.pt / .safetensors)"
+)
 _STORAGE = {"FloatStorage": np.float32, "DoubleStorage": np.float64, "HalfStorage": np.float16,
             "LongStorage": np.int64, "IntStorage": np.int32, "BoolStorage": np.bool_}
+
+
+def validate_decision_options(options, *, reasoning_token_limit=DEFAULT_REASONING_TOKEN_LIMIT):
+    """Validate /v1/systemone and /v1/decide options before submitting work to the MLX thread."""
+    clean = systemone_options(options, auto_reasoning=True, reasoning_token_limit=reasoning_token_limit)
+    mode = options.get("trida_mode")
+    if mode not in (None, "causal", "self-spec"):
+        raise RequestError("trida_mode must be causal or self-spec")
+    if mode is not None:
+        clean["trida_mode"] = mode
+    return clean
 
 
 def _rebuild_tensor(storage, offset, size, stride, *_):
@@ -145,7 +159,7 @@ class Decider:
                 self.temperatures[key] = float(value)
         self.temps = self.temperatures
         self.state_cache = collections.OrderedDict()
-        if not math.isfinite(cache_mb) or cache_mb < 0:
+        if not is_finite_number(cache_mb) or cache_mb < 0:
             raise ValueError("decision cache size must be finite and non-negative")
         self.cache_bytes = int(cache_mb * 1024 * 1024)
         self.cache_reused_tokens = 0
@@ -300,31 +314,17 @@ class Decider:
     ):
         """Decide on the MLX worker; direct callers must hold engine.lock on its owning thread."""
         if self.head is None:
-            raise RequestError(
-                "this checkpoint has no decision head (decision_head.pt / .safetensors, or jev_head.pt / .safetensors)"
-            )
-        if not isinstance(reasoning, bool) and reasoning != "auto":
-            raise RequestError('reasoning must be a boolean or "auto"')
-        if max_reasoning_tokens is None:
-            max_reasoning_tokens = self.reasoning_token_limit
-        if (isinstance(threshold, bool) or not isinstance(threshold, (int, float))
-                or not math.isfinite(threshold) or not 0 <= threshold <= 1):
-            raise RequestError("threshold must be between 0 and 1")
-        if mode not in (None, "causal", "self-spec"):
-            raise RequestError("trida_mode must be causal or self-spec")
-        if (
-            not isinstance(max_reasoning_tokens, int)
-            or isinstance(max_reasoning_tokens, bool)
-            or not 1 <= max_reasoning_tokens <= self.reasoning_token_limit
-        ):
-            raise RequestError(f"max_reasoning_tokens must be between 1 and {self.reasoning_token_limit}")
-        if temperature is not None and (
-            isinstance(temperature, bool)
-            or not isinstance(temperature, (int, float))
-            or not math.isfinite(temperature)
-            or temperature <= 0
-        ):
-            raise RequestError("temperature must be finite and positive")
+            raise RequestError(NO_DECISION_HEAD)
+        clean = validate_decision_options(
+            {"reasoning": reasoning, "max_reasoning_tokens": max_reasoning_tokens,
+             "threshold": threshold, "temperature": temperature, "trida_mode": mode},
+            reasoning_token_limit=self.reasoning_token_limit,
+        )
+        reasoning = clean.get("reasoning", False)
+        max_reasoning_tokens = clean.get("max_reasoning_tokens", self.reasoning_token_limit)
+        threshold = clean.get("threshold", 0.7)
+        temperature = clean.get("temperature")
+        mode = clean.get("trida_mode")
         req = parse(request)
         start = time.perf_counter()
         existing_images = set(self.engine.rt.images)
@@ -371,7 +371,8 @@ class Decider:
                                  mode=mode or "self-spec")
             result.update(reasoning=thought["text"], reasoning_stats=thought["stats"],
                           reasoning_ms=round((time.perf_counter() - thinking_start) * 1000, 1))
-            result["usage"] = {"input_tokens": direct["usage"]["input_tokens"],
+            prompt_tokens = thought["stats"].get("prompt_tokens", 0)
+            result["usage"] = {"input_tokens": direct["usage"]["input_tokens"] + prompt_tokens,
                                "output_tokens": thought["stats"].get("new_tokens", 0)}
             if thought["ended"] != "complete":
                 result["cut"] = "length"
@@ -386,7 +387,7 @@ class Decider:
                     reasoned = parse(with_reasoning(request, text), image=req.image)
                     result["reasoned"] = score(reasoned, self.encode(reasoned, image))
                     result["answers"] = result["reasoned"]["answers"]
-                    result["usage"]["input_tokens"] += result["reasoned"]["usage"]["input_tokens"]
+                    result["usage"]["input_tokens"] = result["reasoned"]["usage"]["input_tokens"] + prompt_tokens
             result["answers_source"] = "direct" if "cut" in result else "reasoned"
             result["timing_ms"] = round((time.perf_counter() - start) * 1000, 1)
             emit("result", result)

@@ -146,7 +146,7 @@ curl -s localhost:30001/v1/systemone -H 'content-type: application/json' -d '{
                 "criteria": {"refund": "money back", "exchange": "a replacement", "info": "just information"}},
     "urgent":  {"type": "noul", "instructions": "Should this jump the queue?"},
     "anger":   {"type": "score", "instructions": "How upset is the customer?", "criteria": ["calm", "annoyed", "angry"]}}}'
-# -> {"model": "zoro-1",
+# -> {"model": "<served model name>",
 #     "answers": {"intent": {"type": "choice", "choice": "refund", "confidence": 0.9794,
 #                            "probabilities": {"refund": 0.9863, "exchange": 0.011, "info": 0.0027}},
 #                 "urgent": {"type": "noul", "noul": 0.9256},
@@ -156,8 +156,11 @@ curl -s localhost:30001/v1/systemone -H 'content-type: application/json' -d '{
 
 - **The API:** `POST /v1/systemone` takes and returns TypeSafe's System One API (0.2.0) shapes, so System One clients, such as the TypeSafe SDK and WorkflowEvals' `typesafe` provider, work
   against this server.
-  - `model` is required, as in System One; any name is accepted and the response names the served model.
-  - `usage.input_tokens` counts the decision-row tokens scored and `usage.output_tokens` the reasoning generated.
+  - `model` is required, as in System One; any name is accepted and the response names the served model
+    (the checkpoint directory's basename on `serve_decide.py`, and its lowercased basename on MLX unless overridden).
+  - `usage.input_tokens` counts the state once (including its image tokens), plus each question's branch, plus the
+    reasoning prompt when `reasoning` runs; `usage.output_tokens` counts the reasoning tokens generated. The CUDA
+    and MLX servers use the same definition.
   - Validation errors return 422 with System One's `{"detail": [{"loc", "msg", "type"}]}` body.
   - Our extensions: `images` (one image: base64, a data URL, or `{"url": ...}`), `reasoning`,
     `max_reasoning_tokens` and `temperature`; the response then also carries the reasoning and timing fields.

@@ -107,6 +107,41 @@ def test_systemone_logs(tmp_path):
     assert decisions[0]["answers"] == record["response"]["answers"]
 
 
+def test_systemone_ignores_decoy_request_and_skips_non_dict_requests(tmp_path):
+    decoy = {"state": "decoy", "questions": {"click": {"type": "noul"}}, "images": ["data:..."]}
+    body = {
+        "state": "real state",
+        "model": "zoro-1",
+        "questions": {"need": {"type": "noul"}},
+        "image": "ignored-on-systemone",
+        "request": decoy,
+    }
+    cases = {
+        "1-decoy.json": {"path": "/v1/systemone", "body": body,
+                         "response": {"answers": {"need": {"noul": 0.9}}, "direct": []}},
+        "2-bad-decide.json": {"path": "/v1/decide", "body": {"request": "not-an-object"}, "response": {}},
+        "3-bad-body-list.json": {"path": "/v1/systemone", "body": ["not-an-object"], "response": {}},
+        "4-empty-body-list.json": {"path": "/v1/systemone", "body": [], "response": {}},
+        "5-null-body.json": {"path": "/v1/systemone", "body": None, "response": {}},
+        "6-bad-questions-list.json": {"path": "/v1/systemone", "body": {"state": "s", "questions": ["bad"]}, "response": {}},
+        "7-empty-questions-list.json": {"path": "/v1/systemone", "body": {"state": "s", "questions": []}, "response": {}},
+        "8-empty-questions-dict.json": {"path": "/v1/systemone", "body": {"state": "s", "questions": {}}, "response": {}},
+        "9-non-dict-rec.json": ["bad"],
+        "10-non-str-path.json": {"path": 123, "body": body, "response": {}},
+        "11-non-dict-response.json": {"path": "/v1/systemone", "body": body, "response": []},
+        "12-bad-chat-body.json": {"path": "/v1/chat/completions", "body": ["bad"], "response": {}},
+    }
+    for name, payload in cases.items():
+        (tmp_path / name).write_text(json.dumps(payload))
+    decisions, failures, rollouts = datamine.mine_logs(tmp_path)
+    assert len(decisions) == 1 and not failures and not rollouts
+    assert decisions[0]["kind"] == "tool_routing"
+    assert decisions[0]["state"] == "real state"
+    assert decisions[0]["questions"] == body["questions"]
+    assert not decisions[0]["image"]
+    assert decisions[0]["direct"] is None
+
+
 # split so the repo's detect-private-key hook does not take the fake key below for a real one
 PEM = "-----{} OPENSSH " + "PRIVATE KEY-----"
 

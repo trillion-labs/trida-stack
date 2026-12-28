@@ -141,7 +141,7 @@ curl -s localhost:8080/v1/systemone -H 'Content-Type: application/json' -d '{
   reasoning will run, for progress displays. Auto results include `direct`, `escalated`, and,
   when applicable, `reasoning` and `reasoned`. Boolean requests retain the shared answer fields.
 - `/v1/models` reports decision support, temperatures, and the cache budget. Without a head,
-  decision requests return 400. All model work runs on the MLX worker thread; direct Python
+  decision requests return 503. All model work runs on the MLX worker thread; direct Python
   callers must hold `engine.lock` on the engine's owning thread.
 
 ## How self-spec maps onto MLX

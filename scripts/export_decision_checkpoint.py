@@ -38,7 +38,7 @@ def head_file(ckpt):
 
 def export(ckpt, out, temperature=1.0):
     cfg = json.load(open(os.path.join(ckpt, "config.json")))
-    head = torch.load(head_file(ckpt), map_location="cpu")
+    head = torch.load(head_file(ckpt), map_location="cpu", weights_only=True)
     vl = "vision_config" in cfg
     prefix = "model.language_model." if vl else "model."
     tensors = {}

@@ -21,7 +21,7 @@ if __name__ == "__main__" and any(a in ("-h", "--help") for a in sys.argv[1:]):
 import time
 import torch
 import torch.distributed as dist
-from train.distributed import setup_distributed, shard_model, is_master, log, world_size
+from train.distributed import setup_distributed, shard_model, is_master, log, rank, world_size
 from train.models.build import build_model
 from train.data.loaders import build_data_loaders
 from train.optimizer import build_optimizer, apply_optimizer_step
@@ -115,6 +115,8 @@ def run_training(args, dev, model, loaders, optim):
             save_checkpoint(model, optim, global_step, args)
         done = global_step >= args.max_steps
     while not done:
+        # A short pass can contribute gradients without completing an optimizer step.
+        micro_at_start = micro
         for batch in loader:
             if batch is None:  # collator dropped every sample in this micro-batch
                 continue
@@ -154,6 +156,13 @@ def run_training(args, dev, model, loaders, optim):
             if global_step >= args.max_steps:
                 done = True
                 break
+
+        if micro == micro_at_start:
+            raise RuntimeError(
+                f"rank {rank()} received no usable batches in a full pass over the training data. "
+                "Check for too few records per rank or worker, or all samples filtered out "
+                "(e.g. by --max_response_length)."
+            )
 
     save_checkpoint(model, optim, global_step, args)
     if run is not None:

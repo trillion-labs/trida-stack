@@ -105,6 +105,29 @@ def test_reasoning_without_usable_state_returns_direct_answers(decider, monkeypa
         assert result["reasoning_trimmed"] is True
 
 
+def test_usage_counts_state_once_and_reasoning_prompt(decider, monkeypatch):
+    tok = decider.engine.tokenizer
+    rows = decide_request.parse(REQ).encode_rows(tok)
+    direct = decider.decide(REQ)
+    assert direct["usage"] == {"input_tokens": decide_request.rows_tokens(rows), "output_tokens": 0}
+    assert direct["usage"]["input_tokens"] < sum(len(row["ids"]) for row in rows)
+    monkeypatch.setattr(decider, "think", lambda *a, **k: {
+        "text": "IT handles printers", "ended": "complete",
+        "stats": {"finish_reason": "stop", "prompt_tokens": 17, "new_tokens": 4}})
+    reasoned = decider.decide(REQ, reasoning=True)
+    reasoned_rows = decide_request.parse(
+        decide_request.with_reasoning(REQ, "IT handles printers")).encode_rows(tok)
+    assert reasoned["usage"] == {
+        "input_tokens": decide_request.rows_tokens(reasoned_rows) + 17, "output_tokens": 4}
+    assert reasoned["direct"]["usage"]["input_tokens"] == decide_request.rows_tokens(rows)
+    monkeypatch.setattr(decider, "think", lambda *a, **k: {
+        "text": "", "ended": "budget",
+        "stats": {"finish_reason": "length", "prompt_tokens": 9, "new_tokens": 2}})
+    cut = decider.decide(REQ, reasoning=True)
+    assert cut["cut"] == "length"
+    assert cut["usage"] == {"input_tokens": decide_request.rows_tokens(rows) + 9, "output_tokens": 2}
+
+
 def test_long_reasoning_keeps_conclusion(decider):
     text = " ".join(f"step{i} checks the jam" for i in range(3000)) + " so: facilities"
     fitted = decider.fit_reasoning(REQ, text)
@@ -141,7 +164,7 @@ def test_torch_free_reader_rejects_objects(tmp_path):
 
 @pytest.mark.parametrize("kwargs", [
     {"threshold": -0.1}, {"threshold": 1.01}, {"threshold": True},
-    {"threshold": float("nan")}, {"reasoning": 1}, {"mode": "bogus"},
+    {"threshold": float("nan")}, {"threshold": 10**400}, {"reasoning": 1}, {"mode": "bogus"},
 ])
 def test_extension_options_are_validated(decider, kwargs):
     with pytest.raises(decide_request.RequestError):
@@ -228,7 +251,7 @@ def test_loader_refuses_oversized_views_and_odd_zips(tmp_path):
 
 @pytest.mark.parametrize("budget", [0, True, 4097, 8193])
 def test_reasoning_budget_obeys_server_cap(decider, budget):
-    with pytest.raises(decide_request.RequestError, match="between 1 and 4096"):
+    with pytest.raises(decide_request.RequestError, match="from 1 to 4096"):
         decider.decide(REQ, reasoning=True, max_reasoning_tokens=budget)
 
 

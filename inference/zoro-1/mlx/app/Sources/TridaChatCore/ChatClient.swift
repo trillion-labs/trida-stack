@@ -228,7 +228,7 @@ public indirect enum OrderedJSON: Sendable {
 }
 
 public extension ChatClient {
-    /// POST /v1/decide. Throws ChatClientError on a non-200 reply (400: no decision head, bad request).
+    /// POST /v1/decide. Throws ChatClientError on a non-200 reply (503: no decision head; 400: bad request).
     func decide(_ body: OrderedJSON) async throws -> [String: Any] {
         var req = URLRequest(url: baseURL.appendingPathComponent("decide"))
         req.httpMethod = "POST"

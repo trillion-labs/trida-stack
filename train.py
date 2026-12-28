@@ -7,7 +7,7 @@ Trillion Labs' nanoVLM-DiffusionOCR (Fast-dLLM v2) that initializes from a pretr
 
 Launch with torchrun (multi-GPU); NOT runnable on MPS:
 
-  PYTHONPATH=. torchrun --nproc_per_node=8 train.py --model_id Qwen/Qwen3-4B
+  PYTHONPATH=. torchrun --nproc_per_node=8 train.py --model_id Qwen/Qwen3-4B --dataset <hub-id-or-dir>
   # or: sbatch slurm/train_hf_block_diffusion.sbatch   (untracked/local; see .gitignore)
 
 See `train/train.py --help` for flags; install deps from requirements.txt (torch 2.11 cu128,

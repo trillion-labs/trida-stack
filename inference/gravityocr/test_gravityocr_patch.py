@@ -9,6 +9,7 @@ real against a tiny synthetic upstream repository, with a stub uv that stops it 
 """
 
 import ast
+import hashlib
 import os
 import re
 import shutil
@@ -76,6 +77,28 @@ LICENSE_HEADER = ["# Copyright 2026 Trillion Labs", "# SPDX-License-Identifier: 
 # (so dates and plain words do not match).
 SHA_RE = re.compile(r"\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{7,40}\b")
 SEMVER_RE = re.compile(r"\bv?(\d+\.\d+\.\d+)\b")
+# Provenance pins for the copy mirrored from https://github.com/trillion-labs/GravityOCR (see NOTICE and
+# docs/oss/intake/0010-sglang-gravityocr.md). Each new file entry is (header_lines, body_sha256).
+# Any local edit to the patch or a new file fails CI until made in GravityOCR first and updated here
+# together with NOTICE and intake 0010.
+GRAVITYOCR_COMMIT = "d6278f7"
+GRAVITYOCR_PATCH_SHA256 = "cde07ed29ad449e7511d9a6877c58015bace7495ffdcb07f79a8419330b3e9ac"
+GRAVITYOCR_NEW_FILE_PINS = {
+    "python/sglang/srt/entrypoints/http_worker_keys.py": (
+        6, "e9aa842d4c13b716b4c0dd77c36ec7f7cad3c00a6fef0be87c20fe0c4800bf51"),
+    "python/sglang/srt/multimodal/glm_vit_graph_runner.py": (
+        10, "c2a66f2467998a11c29579fb07cd514e9a91f3d335a91ef69ef75c5867edf0a8"),
+    "python/sglang/srt/speculative/selfspec_commit_rules.py": (
+        10, "7c46745959f760b7ceec1822727dcf28e61edb8fa389f31768598f14940611b8"),
+    "python/sglang/srt/speculative/selfspec_diffusion_worker.py": (
+        16, "ea4bd7ed92d5328f4705ce8308cbd6867b14298b138441f17ca6fed4997cfab9"),
+    "python/sglang/srt/speculative/selfspec_fast_attn.py": (
+        6, "8e4d0beb35fb0b26f215ed594604fba85c96fe4b009cbd8b4634b8d71c5ca90f"),
+    "python/sglang/srt/speculative/selfspec_fast_commit.py": (
+        10, "f8a2f3f06916a531fd3eb06c7f707e47a202f2a972ba35a712f52a12fb5dd6ca"),
+    "python/sglang/srt/speculative/selfspec_sampling.py": (
+        10, "cd00255cdafc60aa79106ab2935ea16424c3fb96951db1ba88e3bdddb078186c"),
+}
 
 
 def _base_commit() -> str:
@@ -128,6 +151,8 @@ def test_every_quoted_sglang_pin_is_the_base_commit():
             if not whole_file and "sglang" not in line.lower():
                 continue
             for sha in SHA_RE.findall(line):
+                if sha == GRAVITYOCR_COMMIT and "gravityocr" in line.lower():
+                    continue
                 assert base.startswith(sha), f"{label}:{n} quotes {sha}, but BASE_COMMIT is {base}"
 
 
@@ -195,6 +220,34 @@ def test_a_vit_graph_capture_failure_falls_back_to_eager():
     glm = _added_lines("python/sglang/srt/models/glm_ocr.py")
     assert "if runner.setup():" in glm and "self.visual._ss_vit = runner" in glm
     assert "runner.capture()" not in glm
+
+
+def test_patch_and_new_files_match_pinned_gravityocr_commit():
+    notice = (HERE / "NOTICE").read_text(encoding="utf-8")
+    assert re.search(rf"\bcommit {re.escape(GRAVITYOCR_COMMIT)}\b", notice), (
+        f"NOTICE no longer names GravityOCR commit {GRAVITYOCR_COMMIT}"
+    )
+    intake = HERE.parents[1] / "docs/oss/intake/0010-sglang-gravityocr.md"
+    if intake.is_file():
+        assert f"(github.com/trillion-labs/GravityOCR, commit `{GRAVITYOCR_COMMIT}`)" in intake.read_text(encoding="utf-8"), (
+            f"{intake.name} no longer names GravityOCR commit {GRAVITYOCR_COMMIT}"
+        )
+    got_patch = hashlib.sha256(PATCH.read_bytes()).hexdigest()
+    assert got_patch == GRAVITYOCR_PATCH_SHA256, (
+        f"gravityocr_selfspec.patch drifted from GravityOCR {GRAVITYOCR_COMMIT} "
+        f"(got {got_patch}); make changes in GravityOCR first and update NOTICE, intake 0010, and pin together"
+    )
+    assert set(GRAVITYOCR_NEW_FILE_PINS) == set(NEW_FILES)
+    for rel, (header_len, expected) in GRAVITYOCR_NEW_FILE_PINS.items():
+        raw = (SGLANG_DIR / rel).read_bytes()
+        assert b"\r" not in raw, f"{rel} contains CR bytes"
+        lines = raw.splitlines(keepends=True)
+        assert all(line.startswith(b"#") for line in lines[:header_len]), f"{rel} header shrank"
+        got = hashlib.sha256(b"".join(lines[header_len:])).hexdigest()
+        assert got == expected, (
+            f"{rel} body drifted from GravityOCR {GRAVITYOCR_COMMIT} "
+            f"(got {got}); make changes in GravityOCR first and update NOTICE, intake 0010, and pin together"
+        )
 
 
 # ---------------------------------------------------------------- the new SGLang files
@@ -427,6 +480,19 @@ def test_setup_sh_applies_the_patch_and_accepts_a_rerun(synthetic_recipe):
     assert not list(src.parent.glob("tmp*")), "setup.sh left a scratch directory behind"
 
 
+def _stat_cache_edit(s):
+    """Make a same-size edit with restored mtime after refreshing the index so plain git diff misses it."""
+    p = s / "python/sglang/b.py"
+    st = p.stat()
+    os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns - 2_000_000_000))
+    _git(s, "update-index", "-q", "--refresh")
+    st = p.stat()
+    _git(s, "config", "core.trustctime", "false")
+    _git(s, "config", "core.checkStat", "minimal")
+    p.write_text("B = 3\n")
+    os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
+
+
 @pytest.mark.parametrize(
     "edit,needle",
     [
@@ -449,10 +515,15 @@ def test_setup_sh_applies_the_patch_and_accepts_a_rerun(synthetic_recipe):
          or (s / "python/sglang/b.py").write_text("B = 3\n"), "skip-worktree"),
         (lambda s: _git(s, "update-index", "--assume-unchanged", "python/sglang/b.py")
          or (s / "python/sglang/b.py").write_text("B = 3\n"), "skip-worktree"),
+        # a same-size edit with the mtime restored and stat-cache checks weakened in .git/config
+        (_stat_cache_edit, "differ from"),
+        # a local clean filter that could execute commands or spoof a clean diff
+        (lambda s: _git(s, "config", "filter.evil.clean", "cat"), "local git filter"),
     ],
     ids=["edit-in-patched-file", "line-appended-to-patched-file", "edit-in-unpatched-file",
          "deleted-unpatched-file", "extra-untracked-file", "extra-untracked-subdir", "ignored-extension-module",
-         "ignored-build-dir", "skip-worktree-edit", "assume-unchanged-edit"],
+         "ignored-build-dir", "skip-worktree-edit", "assume-unchanged-edit", "stat-cache-same-size-edit",
+         "local-clean-filter"],
 )
 def test_setup_sh_refuses_a_checkout_that_is_not_base_plus_patch(synthetic_recipe, edit, needle):
     run, checkout = synthetic_recipe
@@ -461,3 +532,16 @@ def test_setup_sh_refuses_a_checkout_that_is_not_base_plus_patch(synthetic_recip
     edit(src)
     rc, out = run(src)
     assert rc == 1 and needle in out and "STOP_AT_STEP4" not in out, out
+
+
+def test_setup_sh_ignores_core_fsmonitor(synthetic_recipe, tmp_path):
+    run, checkout = synthetic_recipe
+    src = checkout("c")
+    marker = tmp_path / "fsmonitor-ran"
+    hook = tmp_path / "fsmonitor.sh"
+    hook.write_text(f"#!/bin/sh\ntouch '{marker}'\nexit 1\n")
+    hook.chmod(0o755)
+    _git(src, "config", "core.fsmonitor", str(hook))
+    rc, out = run(src)
+    assert rc == 97 and "STOP_AT_STEP4" in out, out
+    assert not marker.exists()

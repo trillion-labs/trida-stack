@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Decision `usage` now has one definition on both servers: `input_tokens` counts the shared state once (including
+  image tokens), each question's branch, and the reasoning prompt when reasoning runs; `output_tokens` counts the
+  reasoning tokens the engine generated.
 - The training/eval stack pins transformers 5.10.1 (was `>=4.57,<5`). 4.x cannot load Qwen3.5, the trainer's default
   model; 5.13 and later break the trainer, so the pin is exact, and CI now installs it instead of the newest release.
   This also moves `huggingface_hub` to 1.x. To run Trida-7B-Preview (`trust_remote_code`), use the benchmark serving
@@ -102,6 +105,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - MLX server: `tool_choice: "none"` now keeps the tool schemas in the prompt and bans `<tool_call>`
   (before, the tools were dropped from the prompt), so clients sending it (evals, Hermes) get a different
   prompt than earlier baselines.
+- Decision servers: deprecated `POST /v1/decide` responses now also include `usage` (`input_tokens`, `output_tokens`).
 
 ### Added
 
@@ -376,6 +380,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Training no longer destroys the model on one NaN or infinite gradient: that update is skipped and logged, and ten in
+  a row stop the run before another checkpoint is saved.
+- The README's training command now includes the required `--dataset`.
 - `inference/zoro-1/eval.py`: `mmlu_extract` no longer reads the first letter of a word, or the article "a", as the
   choice ("The answer is clearly (D)" gave C, now D). MMLU-Pro accuracy from `eval.py` can differ slightly from
   earlier runs, up or down.

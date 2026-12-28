@@ -36,7 +36,8 @@ import torch
 import torch.nn as nn
 
 from decide_request import (RequestError, MAX_IMAGE_PIXELS, VISION, MAX_STATE, MAX_BRANCH, fit_reasoning,
-                            validate_decision_limits, image_input, parse, prompt, rows_tokens, with_reasoning, to_answer)
+                            is_finite_number, short_repr, validate_decision_limits, image_input, parse, prompt,
+                            rows_tokens, with_reasoning, to_answer)
 
 END_THINK = "</think>"
 # Serving temperatures: logits are divided by T before the softmax. Fit T per checkpoint on held-out calibration
@@ -130,7 +131,7 @@ class DecideEngine:
         self.reasoning_token_limit = reasoning_token_limit
         self.tok = AutoTokenizer.from_pretrained(ckpt)
         self.proc = load_image_processor(ckpt)
-        saved = torch.load(head_file(ckpt), map_location="cpu")
+        saved = torch.load(head_file(ckpt), map_location="cpu", weights_only=True)
         self.head = PointerHead(saved["head"]["q.weight"].shape[1], saved["head_dim"]).eval()
         self.head.load_state_dict(saved["head"])
         self.text_T, self.image_T = serving_temperatures(ckpt)
@@ -177,9 +178,8 @@ class DecideEngine:
     async def adecide(self, request, image=None, temperature=None, reasoning=False, max_reasoning_tokens=None):
         """-> {"answers": {qid: answer}, "usage", "timing_ms"} (+ "reasoning", "reasoning_ms" when reasoning=True).
         usage: input_tokens = the decision rows scored, output_tokens = the reasoning generated."""
-        if temperature is not None and (isinstance(temperature, bool) or not isinstance(temperature, (int, float))
-                                        or not math.isfinite(temperature) or temperature <= 0):
-            raise RequestError(f"temperature must be a finite number above 0, got {temperature!r}")
+        if temperature is not None and (not is_finite_number(temperature) or temperature <= 0):
+            raise RequestError(f"temperature must be a finite number above 0, got {short_repr(temperature)}")
         if max_reasoning_tokens is None:
             max_reasoning_tokens = self.reasoning_token_limit
         t0 = time.perf_counter()
@@ -214,7 +214,8 @@ class DecideEngine:
         T = temperature or (self.image_T if enc.has_image else self.text_T)
         z = await self.alogits(enc, self._sized(req.image, enc.grid) if enc.has_image else None)
         answers = {q.qid: to_answer(q, torch.softmax(zq / T, -1).tolist()) for q, zq in zip(req.questions, z)}
-        usage = {"input_tokens": rows_tokens(enc.rows),
+        # The shared state counts once; add each question's branch and the reasoning prompt when reasoning runs.
+        usage = {"input_tokens": rows_tokens(enc.rows) + extra.get("reasoning_stats", {}).get("prompt_tokens", 0),
                  "output_tokens": extra.get("reasoning_stats", {}).get("completion_tokens", 0)}
         return {"answers": answers, "usage": usage, "timing_ms": round((time.perf_counter() - t0) * 1000, 1), **extra}
 
