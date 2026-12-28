@@ -59,6 +59,7 @@ testpaths = [
   "inference/gravityocr/test_gravityocr_dist_init.py",
   "inference/gravityocr/test_gravityocr_vit_graph.py",
   "inference/gravityocr/test_gravityocr_mac.py",
+  "benchmark/agentic/test_empty_replies.py",
   "benchmark/gravityocr/test_score.py",
   "benchmark/serving/test_router.py",
   "benchmark/serving/test_serving.py",
