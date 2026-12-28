@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Collect the monthly metrics snapshot.
+"""Collect the weekly metrics snapshot.
 
 Three metrics to start, per the 성과관리 guideline's starter model:
 
@@ -24,10 +24,9 @@ Rules the guideline is explicit about, and which this implements:
   * `open_issues_count` includes PRs, so it is not named "issues" (6.3).
   * Stars are an interest signal, not evidence of use (1.3) -- labelled as such.
 
-Writes metrics/snapshots/<period>.json, where a period is YYYY-MM-A (1st-15th)
-or YYYY-MM-B (16th-end).
+Writes metrics/snapshots/<period>.json, where a period is an ISO week in KST (YYYY-WNN).
 
-Usage:  GITHUB_TOKEN=... python tools/collect_metrics.py [--repo owner/name] [--period YYYY-MM]
+Usage:  GITHUB_TOKEN=... python tools/collect_metrics.py [--repo owner/name] [--period YYYY-WNN]
 """
 
 from __future__ import annotations
@@ -38,9 +37,8 @@ import json
 import os
 import pathlib
 import math
+import re
 import statistics
-import sys
-import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -65,25 +63,30 @@ def gh(path: str, params: dict | None = None) -> list | dict:
         return json.load(r)
 
 
+MAX_PAGES = 20
+
+
 def paginate(path: str, params: dict | None = None) -> list:
     out, page = [], 1
     while True:
         batch = gh(path, {**(params or {}), "per_page": 100, "page": page})
+        if not isinstance(batch, list):
+            raise RuntimeError(f"expected list from {path}, got {type(batch).__name__}")
         if not batch:
             break
+        if page > MAX_PAGES:  # fail loudly rather than silently writing truncated metrics
+            raise RuntimeError(f"pagination exceeded {MAX_PAGES * 100} items for {path}")
         out.extend(batch)
         if len(batch) < 100:
             break
         page += 1
-        if page > 20:  # guard against runaway pagination
-            break
     return out
 
 
 def is_bot(user: dict | None) -> bool:
     if not user:
         return True
-    return user.get("type") == "Bot" or user.get("login", "").endswith("[bot]")
+    return user.get("type") == "Bot" or (user.get("login") or "").endswith("[bot]")
 
 
 def parse(ts: str | None) -> dt.datetime | None:
@@ -118,13 +121,13 @@ def first_human_response(repo: str, number: int, author: str, is_pr: bool) -> dt
     """Earliest comment or review by a human who is not the author."""
     candidates: list[dt.datetime] = []
     for c in paginate(f"/repos/{repo}/issues/{number}/comments"):
-        if is_bot(c.get("user")) or c.get("user", {}).get("login") == author:
+        if is_bot(c.get("user")) or (author and c.get("user", {}).get("login") == author):
             continue
         if (t := parse(c.get("created_at"))):
             candidates.append(t)
     if is_pr:
         for r in paginate(f"/repos/{repo}/pulls/{number}/reviews"):
-            if is_bot(r.get("user")) or r.get("user", {}).get("login") == author:
+            if is_bot(r.get("user")) or (author and r.get("user", {}).get("login") == author):
                 continue
             if (t := parse(r.get("submitted_at"))):
                 candidates.append(t)
@@ -159,12 +162,14 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", default=os.environ.get("METRICS_REPO", DEFAULT_REPO))
     ap.add_argument("--period", default=None,
-                    help="YYYY-MM-A or YYYY-MM-B (default: derived from today)")
+                    help="ISO week label such as YYYY-WNN (default: current ISO week in KST)")
     ap.add_argument("--out", default="metrics/snapshots")
     args = ap.parse_args()
 
     now = dt.datetime.now(dt.timezone.utc)
     period = args.period or default_period(now)
+    if not re.fullmatch(r"\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])", period):
+        ap.error(f"invalid --period {period!r}: expected ISO week YYYY-WNN")
 
     repo = gh(f"/repos/{args.repo}")
 
@@ -199,7 +204,7 @@ def main() -> int:
     internal_waits, internal_unanswered = [], 0
     per_item = []
     for i in items:
-        num, author = i["number"], i.get("user", {}).get("login", "")
+        num, author = i["number"], i.get("user", {}).get("login") or ""
         if author in insiders:
             internal_authors.add(author)
             # Measured as its OWN series, never folded into the external one. The external

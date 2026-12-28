@@ -10,6 +10,8 @@ import datetime as dt
 import sys
 import pathlib
 
+import pytest
+
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import collect_metrics as cm  # noqa: E402
 
@@ -56,7 +58,27 @@ def test_bot_detection():
     assert cm.is_bot({"type": "Bot", "login": "dependabot"})
     assert cm.is_bot({"type": "User", "login": "renovate[bot]"})
     assert cm.is_bot(None)
+    assert not cm.is_bot({"type": "User", "login": None})
     assert not cm.is_bot({"type": "User", "login": "a-person"})
+
+
+def test_paginate_raises_instead_of_silently_truncating(monkeypatch):
+    def exact_cap(path, params=None):
+        return [{"n": i} for i in range(100)] if params["page"] <= cm.MAX_PAGES else []
+
+    monkeypatch.setattr(cm, "gh", exact_cap)
+    assert len(cm.paginate("/repos/o/r/issues")) == cm.MAX_PAGES * 100
+
+    def over_cap(path, params=None):
+        return [{"n": i} for i in range(100)] if params["page"] <= cm.MAX_PAGES else [{"n": 0}]
+
+    monkeypatch.setattr(cm, "gh", over_cap)
+    with pytest.raises(RuntimeError, match="exceeded"):
+        cm.paginate("/repos/o/r/issues")
+
+    monkeypatch.setattr(cm, "gh", lambda path, params=None: {"message": "bad"})
+    with pytest.raises(RuntimeError, match="expected list"):
+        cm.paginate("/repos/o/r/issues")
 
 
 def test_parse_handles_github_z_suffix_and_none():
@@ -84,6 +106,14 @@ def test_first_human_response_is_none_when_only_bots_and_author(monkeypatch):
         {"user": {"type": "User", "login": "reporter"}, "created_at": "2026-10-01T10:00:00Z"},
     ])
     assert cm.first_human_response("o/r", 1, "reporter", is_pr=False) is None
+
+
+def test_first_human_response_does_not_drop_loginless_replies(monkeypatch):
+    monkeypatch.setattr(cm, "paginate", lambda path, params=None: [
+        {"user": {"type": "User", "login": None}, "created_at": "2026-10-01T12:00:00Z"},
+    ])
+    assert cm.first_human_response("o/r", 1, "", is_pr=False) == dt.datetime(2026, 10, 1, 12, 0, tzinfo=UTC)
+    assert cm.first_human_response("o/r", 1, None, is_pr=False) == dt.datetime(2026, 10, 1, 12, 0, tzinfo=UTC)
 
 
 def test_p90_is_nearest_rank():
