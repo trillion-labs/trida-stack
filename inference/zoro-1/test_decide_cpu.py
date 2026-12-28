@@ -52,6 +52,16 @@ def test_parse_rejects(bad, msg):
         parse(bad)
 
 
+def test_json_like():
+    from decide_request import _json_like
+
+    _json_like({"a": [1, 2.5, True, None, "x", {"b": [[], {}]}], "c": {"d": {"e": "f"}}}, "state")
+    with pytest.raises(RequestError, match=r"^state\.a\[1\]: keys must be strings, got 1$"):
+        _json_like({"a": [{}, {1: "x"}]}, "state")
+    with pytest.raises(RequestError, match=r"^state\.a\[1\]\.b: set is not JSON"):
+        _json_like({"a": [0, {"b": {1, 2}}]}, "state")
+
+
 def test_encode_rows_point_at_option_ends_and_decide():
     tok = CharTok()
     enc = parse(REQ).encode(tok)
