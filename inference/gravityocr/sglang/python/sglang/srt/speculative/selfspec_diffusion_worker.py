@@ -1143,6 +1143,11 @@ class SelfSpecDiffusionWorker:
                 # SELFSPEC_DRAFT_AHEAD=1: not expected (a prefill is formed only after the scheduler's admission hook released the stash); defensive
                 self.ss_release_stash("extend forward")
             mwb = batch.get_model_worker_batch()
+            si = mwb.sampling_info
+            if si is not None and si.grammars and any(si.grammars):
+                # A retracted grammar request keeps req.grammar and can sit first in an extend batch
+                # beside a plain request; reset llguidance's cached buffer before upstream samples it.
+                clear_cached_vocab_mask(si.grammars, si.vocab_size, len(si.temperatures), si.device)
             r = self.target_worker.forward_batch_generation(mwb)
             # the first generated token per req is the seed for that req's first decode block[0].
             nti = r.next_token_ids.view(-1)

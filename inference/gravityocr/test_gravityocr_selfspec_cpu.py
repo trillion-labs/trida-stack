@@ -1438,6 +1438,30 @@ def test_fulldraft_output_logprobs_when_every_request_ends_at_a0():
     assert not hasattr(batch.reqs[1], "output_token_logprobs_val")
 
 
+def test_extend_path_clears_cached_vocab_mask_before_sampling():
+    """A retracted grammar request keeps req.grammar and can be first in an extend batch beside a plain request:
+    pin via AST that forward_batch_generation resets llguidance's cached buffer inside the extend branch under the
+    non-empty grammar guard, before target_worker.forward_batch_generation(mwb) samples (reset semantics themselves
+    are exercised by test_a0_mask_after_a_verify_is_all_allowed_for_rows_without_a_live_grammar)."""
+    src = (SPEC_DIR / "selfspec_diffusion_worker.py").read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    funcs = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+    ext_if = next(
+        s for s in funcs["forward_batch_generation"].body
+        if isinstance(s, ast.If) and ast.unparse(s.test) == "batch.forward_mode.is_extend()"
+    )
+    guard_idx, fwd_idx = None, None
+    for idx, stmt in enumerate(ext_if.body):
+        if (isinstance(stmt, ast.If)
+                and ast.unparse(stmt.test) == "si is not None and si.grammars and any(si.grammars)"
+                and any(ast.unparse(s) == "clear_cached_vocab_mask(si.grammars, si.vocab_size, len(si.temperatures), si.device)"
+                        for s in stmt.body)):
+            guard_idx = idx
+        if ast.unparse(stmt) == "r = self.target_worker.forward_batch_generation(mwb)":
+            fwd_idx = idx
+    assert guard_idx is not None and fwd_idx is not None and guard_idx < fwd_idx
+
+
 def test_worker_never_refuses_log_probabilities():
     """NEW-1: the full-draft round used to raise NotImplementedError for return_logprob inside the scheduler, which stopped the
     server. The vendored worker raises it nowhere, routes log-probability batches off the single-readback commit, and keeps
