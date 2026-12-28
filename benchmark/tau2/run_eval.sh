@@ -19,6 +19,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
+SCRATCH="${SCRATCH:-$HOME}"   # same default as register_*.sh
 TAU2_DIR="${TAU2_DIR:-$SCRATCH/tau2-bench}"
 
 cd "$REPO"

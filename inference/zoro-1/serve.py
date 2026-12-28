@@ -60,6 +60,8 @@ MODES = {
 
 # Served by serve_decide.py rather than sglang.launch_server; not a decode algorithm, so not in MODES.
 DECIDE_MODE = "decide"
+# Options serve_decide.py has no equivalent for.
+NOT_FOR_DECIDE = ("tp", "max_running", "cuda_graph_bs", "dtype", "config", "reasoning_parser")
 
 
 def _shape_tool():
@@ -221,6 +223,10 @@ def main():
     ap.add_argument("passthrough", nargs="*",
                     help="extra flags forwarded verbatim to sglang.launch_server (serve_decide.py for decide)")
     args = ap.parse_args()
+    if args.mode == DECIDE_MODE:
+        ignored = ["--" + d.replace("_", "-") for d in NOT_FOR_DECIDE if getattr(args, d) != ap.get_default(d)]
+        if ignored:
+            ap.error(f"--mode decide does not support {', '.join(ignored)} (see serve_decide.py --help)")
     if args.model is None and args.mode == DECIDE_MODE:
         args.model = os.environ.get("TRIDA_DECIDE_MODEL")   # Zoro-1 carries decision_head.pt, so the default works too
     if args.model is None:

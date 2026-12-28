@@ -173,7 +173,7 @@ causal computation — greedy output equals `causal` output (see the bf16 note b
 ## Using it from Hermes Agent
 
 Hermes talks to any OpenAI-compatible endpoint; the server advertises `context_length` on
-`/v1/models` (Hermes requires ≥ 64K; default `--context-length 131072`) and returns a
+`/v1/models` (Hermes requires ≥ 64K; default `--context-length 65536`) and returns a
 `context_length_exceeded` 400 that Hermes turns into compaction.
 
 ```bash
