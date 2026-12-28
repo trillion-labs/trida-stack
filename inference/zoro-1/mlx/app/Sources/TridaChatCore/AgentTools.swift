@@ -194,7 +194,7 @@ public struct AgentTools: Sendable {
         switch call.name {
         case "run_shell": return "Run in this chat's terminal:\n\n\(a["command"] as? String ?? "")"
         case "write_file":
-            let content = a["content"] as? String ?? ""
+            guard let content = a["content"] as? String else { return "Invalid write_file: missing content" }
             return "Write \(content.count) characters to \(a["path"] as? String ?? "?")"
         case "screenshot": return "Capture your main display and show it to the model."
         case "fetch_url": return "Fetch this web page:\n\n\(a["url"] as? String ?? "?")"
@@ -452,7 +452,7 @@ public struct AgentTools: Sendable {
             case "write_file":
                 guard allowWrite || scratch != nil else { throw ToolError.disabled("write_file") }
                 guard let p = a["path"] as? String else { throw ToolError.missingArgument("path") }
-                let content = a["content"] as? String ?? ""
+                guard let content = a["content"] as? String else { throw ToolError.missingArgument("content") }
                 let url = try resolve(p)
                 guard allowWrite || inScratch(url) else { throw ToolError.disabled("write_file outside the scratch folder") }
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

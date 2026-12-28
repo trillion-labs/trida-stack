@@ -264,6 +264,7 @@ data/                          데이터셋 다운로드 스크립트와 목록
 
 ```bash
 pip install -r requirements.txt                     # 학습 스택
+pip install flash-linear-attention                  # Qwen3.5 모델을 학습할 때만 필요
 pip install -r inference/zoro-1/requirements.txt    # 서빙/평가 클라이언트
 ```
 

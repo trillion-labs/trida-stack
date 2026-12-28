@@ -101,6 +101,39 @@ def prefix_prompts(enc, image_pad):
     return prompts, spans
 
 
+def _chat_messages(messages):
+    """Adapt OpenAI roles and function arguments without changing the caller's history."""
+    leading, turns = [], []
+    for message in messages:
+        m = dict(message)
+        if m.get("role") in ("system", "developer"):
+            content = m.get("content") or ""
+            if isinstance(content, list):
+                content = "".join(part.get("text") or "" for part in content)
+            if not turns:
+                leading.append(content)
+                continue
+            m = {"role": "user", "content": f"[System note]\n{content}"}
+        if m.get("role") == "assistant" and m.get("tool_calls"):
+            calls = []
+            for call in m["tool_calls"]:
+                fn = dict(call.get("function", call))
+                args = fn.get("arguments", {})
+                if isinstance(args, str):
+                    try:
+                        args = json.loads(args) if args.strip() else {}
+                    except ValueError as exc:
+                        raise RequestError("tool call arguments must be valid JSON") from exc
+                if not isinstance(args, dict):
+                    raise RequestError("tool call arguments must be a JSON object")
+                calls.append({**call, "function": {**fn, "arguments": args}})
+            m["tool_calls"] = calls
+        turns.append(m)
+    if leading:
+        turns.insert(0, {"role": "system", "content": "\n\n".join(filter(None, leading))})
+    return turns
+
+
 class DecideEngine:
     """Decisions, reasoned decisions and generation on one in-process SGLang engine.
 
@@ -287,18 +320,36 @@ class DecideEngine:
     def _chat_request(self, messages, tools, max_new_tokens, temperature, top_p, top_k, presence_penalty,
                       enable_thinking):
         kw = {} if enable_thinking is None else {"enable_thinking": enable_thinking}
-        text = self.tok.apply_chat_template(messages, tools=tools, tokenize=False, add_generation_prompt=True, **kw)
+        from jinja2 import TemplateError
+
+        try:
+            text = self.tok.apply_chat_template(_chat_messages(messages), tools=tools, tokenize=False,
+                                                add_generation_prompt=True, **kw)
+        except RequestError:
+            raise
+        except (TemplateError, ValueError, TypeError, KeyError, AttributeError, IndexError) as exc:
+            raise RequestError(f"Invalid chat messages: {exc}") from exc
+        ids = self.tok(text).input_ids
+        if len(ids) >= self.context_length:
+            raise RequestError(f"Chat prompt ({len(ids)} tokens) must be shorter than context length "
+                               f"{self.context_length}")
+        remaining = self.context_length - len(ids)
+        if max_new_tokens is None:
+            max_new_tokens = min(2048, remaining)
+        elif not 1 <= max_new_tokens <= remaining:
+            raise RequestError(f"max_tokens must be between 1 and {remaining} for a {len(ids)}-token "
+                               f"prompt and context length {self.context_length}")
         params = {"max_new_tokens": max_new_tokens, "temperature": temperature, "top_p": top_p, "top_k": top_k,
                   "presence_penalty": presence_penalty, "skip_special_tokens": False,
                   "stop_token_ids": [self.tok.convert_tokens_to_ids("<|im_end|>")]}
-        return self.tok(text).input_ids, params
+        return ids, params
 
     @staticmethod
     def _finish(meta):
         f = meta.get("finish_reason") or {}
         return "length" if (f.get("type") if isinstance(f, dict) else f) == "length" else "stop"
 
-    async def achat(self, messages, tools=None, max_new_tokens=2048, temperature=0.6, top_p=0.95, top_k=20,
+    async def achat(self, messages, tools=None, max_new_tokens=None, temperature=0.6, top_p=0.95, top_k=20,
                     presence_penalty=0.0, enable_thinking=None):
         """One assistant turn for OpenAI-style messages and tool schemas -> {"text", "prompt_tokens",
         "completion_tokens", "finish_reason"}. `text` is the raw turn (thinking, then `</think>`, then the reply or a
@@ -310,12 +361,16 @@ class DecideEngine:
         return {"text": _strip_end(out["text"]), "prompt_tokens": len(ids),
                 "completion_tokens": meta.get("completion_tokens", 0), "finish_reason": self._finish(meta)}
 
-    async def achat_stream(self, messages, tools=None, max_new_tokens=2048, temperature=0.6, top_p=0.95, top_k=20,
-                           presence_penalty=0.0, enable_thinking=None):
+    def achat_stream(self, messages, tools=None, max_new_tokens=None, temperature=0.6, top_p=0.95, top_k=20,
+                     presence_penalty=0.0, enable_thinking=None):
         """As achat(), streamed: yields text pieces of the raw turn, then one final dict (prompt_tokens,
         completion_tokens, finish_reason)."""
         ids, params = self._chat_request(messages, tools, max_new_tokens, temperature, top_p, top_k,
                                          presence_penalty, enable_thinking)
+        # Render before the HTTP route commits streaming headers.
+        return self._chat_chunks(ids, params)
+
+    async def _chat_chunks(self, ids, params):
         meta = {}
         async for piece, meta in self._astream(ids, params):
             piece = _strip_end(piece, strip=False)

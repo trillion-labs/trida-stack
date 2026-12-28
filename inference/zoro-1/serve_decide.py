@@ -245,7 +245,7 @@ def create_app(engine, cancel_disconnected_decisions=False):
         if not isinstance(messages, list) or not messages:
             raise HTTPException(400, "messages must be a non-empty list")
         thinking = (body.get("chat_template_kwargs") or {}).get("enable_thinking")
-        kw = dict(tools=body.get("tools"), max_new_tokens=_num(body, "max_tokens", 2048, int),
+        kw = dict(tools=body.get("tools"), max_new_tokens=_num(body, "max_tokens", None, int),
                   temperature=_num(body, "temperature", 0.6, float), top_p=_num(body, "top_p", 0.95, float),
                   top_k=_num(body, "top_k", 20, int), presence_penalty=_num(body, "presence_penalty", 0.0, float),
                   enable_thinking=thinking)
@@ -253,6 +253,11 @@ def create_app(engine, cancel_disconnected_decisions=False):
         thinks = thinking is not False
 
         if body.get("stream"):
+            try:
+                pieces = engine.achat_stream(messages, **kw)
+            except RequestError as e:
+                raise HTTPException(400, str(e)) from e
+
             async def events():
                 def chunk(delta, finish=None, usage=None):
                     c = {"id": cid, "object": "chat.completion.chunk", "created": created, "model": name,
@@ -262,7 +267,7 @@ def create_app(engine, cancel_disconnected_decisions=False):
                     return f"data: {json.dumps(c)}\n\n"
                 yield chunk({"role": "assistant"})
                 split, stats = TurnSplitter(thinks, kw["tools"]), {}
-                async for piece in engine.achat_stream(messages, **kw):
+                async for piece in pieces:
                     if isinstance(piece, dict):
                         stats = piece
                         continue
@@ -281,8 +286,11 @@ def create_app(engine, cancel_disconnected_decisions=False):
                 yield "data: [DONE]\n\n"
             return StreamingResponse(events(), media_type="text/event-stream")
 
-        work = engine.achat(messages, **kw)
-        out = await _while_connected(work, http_request) if cancel_disconnected_decisions else await work
+        try:
+            work = engine.achat(messages, **kw)
+            out = await _while_connected(work, http_request) if cancel_disconnected_decisions else await work
+        except RequestError as e:
+            raise HTTPException(400, str(e)) from e
         reasoning, text, calls = split_turn(out["text"], thinks, out["finish_reason"] == "length", kw["tools"])
         # content is a string (possibly empty) unless the turn is a tool call, as OpenAI's API returns it
         msg = {"role": "assistant", "content": (text or None) if calls else text, "reasoning_content": reasoning or None}
