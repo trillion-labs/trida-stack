@@ -79,3 +79,44 @@ def test_json_call_whose_argument_quotes_an_xml_call():
     content, calls = parse_tool_calls(f"<tool_call>\n{json.dumps(call)}\n</tool_call>")
     assert content == ""
     assert calls == [call]
+
+
+def test_length_keeps_only_closed_calls():
+    tools = TOOLS + [{"type": "function", "function": {"name": "write_file", "parameters": {}}}]
+    partial = "<function=write_file><parameter=path>a.txt</parameter><parameter=content>cut"
+    for tail in (partial, "<tool_call>" + partial, '<tool_call>{"name":"write_file","arguments":{}}'):
+        text = RAW + tail
+        expected = parse_tool_calls(RAW, tools)[1]
+        assert parse_tool_calls(text, tools, truncated=True) == ("", expected)
+        splitter = StreamSplitter(started_in_think=False, parse_tools=True)
+        for ch in text:
+            splitter.feed(ch)
+        assert splitter.finish(tools, truncated=True)[1] == expected
+
+
+def test_length_finish_reason_with_complete_and_partial_calls(monkeypatch):
+    from unittest.mock import Mock
+    from trida_mlx import server
+
+    engine = Mock(supports_vision=False)
+    engine.render.return_value = "prompt"
+    monkeypatch.setattr(server, "ENGINE", engine)
+    monkeypatch.setattr(server, "_sampling", lambda body: None)
+    handler = Mock()
+    handler._json.side_effect = lambda status, data: data
+    body = {"messages": [{"role": "user", "content": "go"}], "tools": TOOLS,
+            "model": "test", "enable_thinking": False}
+    text = "<tool_call><function=now></function></tool_call><function=run_shell><parameter=command>cut"
+
+    def run(prompt, body, sampling, emit, **kw):
+        emit(text)
+        return text, Mock(finish_reason="length")
+
+    handler._run.side_effect = run
+    choice = server.Handler._chat(handler, body)["choices"][0]
+    assert choice["finish_reason"] == "length"
+    assert [c["function"]["name"] for c in choice["message"]["tool_calls"]] == ["now"]
+    server.Handler._chat(handler, {**body, "stream": True})
+    choices = [c for (event,), _ in handler._sse.call_args_list if isinstance(event, dict) for c in event["choices"]]
+    assert choices[-1]["finish_reason"] == "length"
+    assert [t["function"]["name"] for c in choices for t in c["delta"].get("tool_calls", [])] == ["now"]
