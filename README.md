@@ -299,6 +299,7 @@ license** — see `NOTICE` and `COMPLIANCE.md`.
 | | |
 |---|---|
 | Questions about install or usage | [Discussions · Q&A](https://github.com/trillion-labs/trida-stack/discussions/categories/q-a) |
+| Common questions and error messages | [FAQ](FAQ.md) and [Troubleshooting](docs/troubleshooting.md) |
 | A reproducible bug | [Issues](https://github.com/trillion-labs/trida-stack/issues/new/choose) |
 | A feature idea | [Discussions · Ideas](https://github.com/trillion-labs/trida-stack/discussions/categories/ideas) |
 | A problem with a model revision | [Zoro-1 Community](https://huggingface.co/trillionlabs/Zoro-1/discussions) |
