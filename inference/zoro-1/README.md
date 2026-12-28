@@ -62,7 +62,7 @@ Three levels, from no hardware to the full stack:
    uv run trida-mlx-verify  --model ~/models/Zoro-1-mlx-q8
    uv run trida-mlx-server  --model ~/models/Zoro-1-mlx-q8 --gen-block 8 --port 8080
    ```
-   Decisions on MLX are not supported yet.
+   The same server answers decisions at `POST /v1/systemone`: see [`mlx/README.md`](mlx/README.md#decisions-zoro-1-pointer-head).
 3. **GPU, everything** — serve each mode and compare with the model card (GSM8K 89.4, MMLU-Pro 63.1 self-spec):
    ```bash
    # wait until the server on port $1 (process $2) answers; give up if it exits or after 30 minutes

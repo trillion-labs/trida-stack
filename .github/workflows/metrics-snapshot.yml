@@ -2,7 +2,7 @@ name: Metrics snapshot
 
 on:
   schedule:
-    # Every Monday, 01:20 UTC. Weekly during the observation period: Lv3 wants the same
+    # Every Sunday 22:17 UTC (Monday 07:17 KST). Weekly during the observation period: Lv3 wants the same
     # measurement over at least two periods with a decision attached, and a quantity you
     # check monthly takes a quarter to show you the collection itself is wrong. Drops to
     # monthly once a 90-day baseline exists. Weekly also stays inside the 14-day window
@@ -44,8 +44,9 @@ jobs:
       - name: Collect
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          PERIOD: ${{ inputs.period }}
         run: |
-          python tools/collect_metrics.py ${{ inputs.period && format('--period {0}', inputs.period) || '' }}
+          python tools/collect_metrics.py ${PERIOD:+--period "$PERIOD"}
 
       - name: Open a PR with the snapshot
         env:

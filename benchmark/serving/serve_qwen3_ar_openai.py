@@ -20,10 +20,8 @@ import uuid
 import torch
 import uvicorn
 from fastapi import FastAPI
-from transformers import AutoModelForCausalLM
+from transformers import AutoModelForCausalLM, AutoTokenizer
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from inference.bd_generate import load_tokenizer_compat  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from serve_trida_openai import (  # noqa: E402
     _TOOL_CALL_RE, split_think, extract_tool_calls, format_chat_prompt,
@@ -54,7 +52,7 @@ def build_app(args):
     served_name = args.served_name or args.model
 
     print(f"[serve-ar] loading {args.model} on {device} ({args.dtype})", flush=True)
-    tokenizer = load_tokenizer_compat(args.model)
+    tokenizer = AutoTokenizer.from_pretrained(args.model)
     model = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=dtype).to(device).eval()
     eos_id = tokenizer.eos_token_id
     pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else eos_id

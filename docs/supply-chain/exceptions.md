@@ -394,7 +394,7 @@ finding into a decision that comes back around.
     grep for 'custom_generate' returns 0 matches in this repository outside this file, and
     0 matches over python/sglang with the patch applied. Generative from_pretrained() call sites:
     train/hf_block_diffusion.py:122 (HFBlockDiffusionHybrid inherits it),
-    benchmark/serving/serve_qwen3_ar_openai.py:58, serve_qwen3_bd_openai.py:89 and
+    benchmark/serving/serve_qwen3_ar_openai.py:56, serve_qwen3_bd_openai.py:89 and
     serve_trida_openai.py:211. inference/zoro-1/ calls from_pretrained() only for
     tokenizers and image processors, which do not reach load_custom_generate().
     trillionlabs/GravityOCR @ bdbe9ab ships no custom_generate/ directory and no .py
