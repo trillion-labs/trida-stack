@@ -190,6 +190,75 @@ def test_checkpoint_saves_weights_before_optimizer(monkeypatch):
     assert events == [('weights', 'step_12'), ('optimizer', 'step_12')]
 
 
+@pytest.fixture
+def partial_optimizer_checkpoint(tmp_path, monkeypatch):
+    model = torch.nn.ParameterDict({
+        "used": torch.nn.Parameter(torch.ones(2)),
+        "unused": torch.nn.Parameter(torch.ones(2)),
+    })
+    optim = torch.optim.AdamW(model.parameters(), lr=0.03)
+    model["used"].sum().backward()
+    optim.step()
+    optim.zero_grad()
+    monkeypatch.setattr(checkpoint.dist, "barrier", lambda: None)
+    args = SimpleNamespace(save_dir=str(tmp_path), save_optim_state=True)
+    checkpoint.save_train_state(model, optim, 7, args, "step_7")
+    return model, optim, tmp_path / "step_7"
+
+
+def test_resume_optimizer_with_unused_parameter(partial_optimizer_checkpoint):
+    model, optim, path = partial_optimizer_checkpoint
+    resumed = torch.nn.ParameterDict({
+        name: torch.nn.Parameter(param.detach().clone()) for name, param in model.items()
+    })
+    resumed_optim = torch.optim.AdamW(resumed.parameters(), lr=0.1)
+
+    assert checkpoint.load_train_state(resumed, resumed_optim, str(path)) == 7
+    assert resumed_optim.param_groups[0]["lr"] == 0.03
+    assert resumed["unused"] not in resumed_optim.state
+    for key in ("step", "exp_avg", "exp_avg_sq"):
+        torch.testing.assert_close(resumed_optim.state[resumed["used"]][key],
+                                   optim.state[model["used"]][key])
+    resumed["unused"].sum().backward()
+    resumed_optim.step()
+    assert resumed_optim.state[resumed["unused"]]["step"].item() == 1
+
+
+def test_resume_rejects_mismatched_optimizer_parameters(partial_optimizer_checkpoint):
+    _, _, path = partial_optimizer_checkpoint
+    model = torch.nn.ParameterDict({
+        "used": torch.nn.Parameter(torch.ones(2)),
+        "different": torch.nn.Parameter(torch.ones(2)),
+    })
+    optim = torch.optim.AdamW(model.parameters())
+    with pytest.raises(ValueError, match="optimizer parameter groups"):
+        checkpoint.load_train_state(model, optim, str(path))
+
+
+def test_resume_rejects_mismatched_optimizer_shape(partial_optimizer_checkpoint):
+    _, _, path = partial_optimizer_checkpoint
+    model = torch.nn.ParameterDict({
+        "used": torch.nn.Parameter(torch.ones(1)),
+        "unused": torch.nn.Parameter(torch.ones(2)),
+    })
+    optim = torch.optim.AdamW(model.parameters())
+    with pytest.raises(torch.distributed.checkpoint.CheckpointException, match="Size mismatch"):
+        checkpoint.load_train_state(model, optim, str(path))
+
+
+def test_resume_rejects_incomplete_existing_optimizer_state(partial_optimizer_checkpoint):
+    model, optim, path = partial_optimizer_checkpoint
+    del optim.state[model["used"]]["exp_avg"]
+    args = SimpleNamespace(save_dir=str(path.parent), save_optim_state=True)
+    checkpoint.save_train_state(model, optim, 8, args, "broken")
+    resumed = torch.nn.ParameterDict({
+        name: torch.nn.Parameter(param.detach().clone()) for name, param in model.items()
+    })
+    resumed_optim = torch.optim.AdamW(resumed.parameters())
+    with pytest.raises(torch.distributed.checkpoint.CheckpointException, match="Missing key.*exp_avg"):
+        checkpoint.load_train_state(resumed, resumed_optim, str(path.parent / "broken"))
+
+
 def test_distributed_binds_gpu_before_initializing_process_group(monkeypatch):
     events = []
     monkeypatch.setenv('LOCAL_RANK', '2')

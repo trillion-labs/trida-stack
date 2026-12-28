@@ -26,7 +26,9 @@ torchrun --nnodes=1 --nproc_per_node=8 train.py \
 **Resume:** each checkpoint dir is self-contained (resized weights, tokenizer with the added
 `<|mask|>` token, `block_diffusion.json`, and — with `--save_optim_state` — a DCP optimizer state +
 `global_step`). Resume exactly with `--model_id <ckpt_dir> --resume <ckpt_dir>`; the `<|mask|>`
-re-add is idempotent on reload.
+re-add is idempotent on reload. AdamW parameters that never received a gradient have no saved
+optimizer state; on resume they start fresh while the saved state and step are restored. An
+incompatible optimizer parameter layout or incomplete saved state still fails to load.
 
 ## Model families & routing
 
