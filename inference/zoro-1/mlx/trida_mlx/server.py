@@ -16,9 +16,11 @@ One device, one stream: requests are serialized.
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import pathlib
 import queue
+import re
 import sys
 import threading
 from typing import Optional
@@ -69,6 +71,35 @@ def _image_source(part: dict):
         u = part.get("image")
         return u.get("url") if isinstance(u, dict) else u
     return None
+
+
+def _check_image_source(src, allow_local: bool):
+    """Refuses a local path unless --allow-local-images: a client must not have the server open its owner's files.
+    The message is the same whether or not the file exists."""
+    if isinstance(src, str) and (src.startswith(("data:", "http://", "https://")) or allow_local):
+        return
+    raise BadRequest("an image must be a data: or http(s) URL (local paths need --allow-local-images)")
+
+
+def _host_name(host: Optional[str]) -> str:
+    """The name in a Host header, without the port or IPv6 brackets."""
+    host = (host or "").strip().lower()
+    return host[1:].split("]")[0] if host.startswith("[") else host.split(":")[0]
+
+
+def _origin(value: str) -> str:
+    """An --allow-origin value as browsers send it: scheme://host[:port], lowercase, no trailing slash."""
+    origin = value.rstrip("/").lower()
+    if not re.fullmatch(r"[a-z][a-z0-9+.-]*://[^/\s*?#@]+", origin):
+        raise argparse.ArgumentTypeError(f"{value!r} is not an origin such as http://localhost:3000")
+    return origin
+
+
+def _is_loopback(host: str) -> bool:
+    try:
+        return host == "localhost" or ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 def _content(content, images: Optional[list]):
@@ -354,6 +385,32 @@ class Handler(BaseHTTPRequestHandler):
         sys.stderr.write("[trida-mlx] " + (fmt % args) + "\n")
 
     # -- helpers ----------------------------------------------------------------
+    def _refused(self) -> bool:
+        """Answers 403 to a request a web page may have sent. Any page the user visits can reach 127.0.0.1, so a
+        browser's Origin must be one given with --allow-origin. On a loopback address the Host must be loopback too:
+        a site can point its own name at 127.0.0.1, and its requests then carry no foreign Origin."""
+        origin = self.headers.get("Origin")
+        if origin is not None and origin not in DEFAULTS["allow_origins"]:
+            why = "requests from web pages are refused; start the server with --allow-origin to allow a site"
+        elif _is_loopback(self.server.server_address[0]) and not self._local_host():
+            why = "this server only answers requests to localhost; start it with --allow-host to allow another name"
+        else:
+            return False
+        self.close_connection = True     # the body, if any, was not read
+        self._json(403, {"error": {"message": why, "type": "forbidden"}})
+        return True
+
+    def _local_host(self) -> bool:
+        name = _host_name(self.headers.get("Host"))
+        return _is_loopback(name) or name in DEFAULTS["allow_hosts"]
+
+    def _cors(self):
+        # the allowed value itself, not the caller's copy of it
+        allowed = next((o for o in DEFAULTS["allow_origins"] if o == self.headers.get("Origin")), None)
+        if allowed is not None:
+            self.send_header("Access-Control-Allow-Origin", allowed)
+            self.send_header("Vary", "Origin")
+
     def _json(self, code: int, obj: dict, headers: Optional[dict] = None):
         data = json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(code)
@@ -361,7 +418,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         for key, value in (headers or {}).items():
             self.send_header(key, value)
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self._cors()
         self.end_headers()
         self.wfile.write(data)
 
@@ -372,7 +429,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Connection", "close")
         for key, value in (headers or {}).items():
             self.send_header(key, value)
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self._cors()
         self.end_headers()
         self.close_connection = True
 
@@ -382,8 +439,10 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.flush()
 
     def do_OPTIONS(self):
+        if self._refused():
+            return
         self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self._cors()
         self.send_header("Access-Control-Allow-Headers", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Content-Length", "0")
@@ -404,6 +463,8 @@ class Handler(BaseHTTPRequestHandler):
                 "decision_temperatures": ({k: DECIDER.temps[k] for k in ("text", "image")} if DECIDER else None)}
 
     def do_GET(self):
+        if self._refused():
+            return
         path = self.path.split("?")[0].rstrip("/")
         if path in ("/v1/models", "/models"):
             return self._json(200, {"object": "list", "data": [self._model_card()]})
@@ -416,6 +477,8 @@ class Handler(BaseHTTPRequestHandler):
         self._json(404, {"error": {"message": f"no route {self.path}"}})
 
     def do_POST(self):
+        if self._refused():
+            return
         try:
             n = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(n) or b"{}")
@@ -539,6 +602,8 @@ class Handler(BaseHTTPRequestHandler):
                     body["_gate"] = [(tc, thr)]
         kw = {k: v for k, v in (body.get("chat_template_kwargs") or {}).items() if k != "enable_thinking"}
         prompt_text = ENGINE.render(messages, tools=tools, enable_thinking=_thinking(body), **kw)
+        for src in image_srcs:
+            _check_image_source(src, DEFAULTS["allow_local_images"])
         try:
             images = [ENGINE.add_image(src) for src in image_srcs]
         except Exception as e:  # noqa: BLE001
@@ -747,6 +812,15 @@ def main(argv=None):
                     help="HF id or local dir (raw checkpoint or convert.py output)")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8080)
+    ap.add_argument("--allow-origin", action="append", default=[], type=_origin, metavar="ORIGIN",
+                    help="let web pages of this origin call the server, e.g. http://localhost:3000 (repeatable); "
+                         "requests from any other page are refused")
+    ap.add_argument("--allow-host", action="append", default=[], type=_host_name, metavar="NAME",
+                    help="on a loopback address, also answer requests made to this host name, e.g. "
+                         "host.docker.internal for a container on this machine (repeatable)")
+    ap.add_argument("--allow-local-images", action="store_true",
+                    help="accept local file paths as images; anyone who can call the server can then have it open "
+                         "image files on this machine")
     ap.add_argument("--mode", default="self-spec", choices=["self-spec", "causal"])
     ap.add_argument("--gen-block", type=int, default=None, help="N tokens per self-spec step (canvas 2N-1); default 4 (fastest on Apple Silicon)")
     ap.add_argument("--prefill-chunk", type=int, default=512)
@@ -805,7 +879,9 @@ def main(argv=None):
                     decision_text_temperature=a.decision_text_temperature,
                     decision_image_temperature=a.decision_image_temperature,
                     tool_call_gate=a.tool_call_gate, loop_guard=a.loop_guard,
-                    mlx_cache_limit_mb=a.mlx_cache_limit_mb)
+                    mlx_cache_limit_mb=a.mlx_cache_limit_mb,
+                    allow_origins=frozenset(a.allow_origin), allow_hosts=frozenset(a.allow_host),
+                    allow_local_images=a.allow_local_images)
     print(f"[trida-mlx] loading {a.model} ...", flush=True)
     WORKER = _Worker(dict(model=a.model, mode=a.mode, gen_block=a.gen_block, prefill_chunk=a.prefill_chunk,
                           prompt_cache=not a.no_prompt_cache, fused_gdn=not a.no_fused_gdn,

@@ -69,6 +69,53 @@ final class SandboxedShellTests: XCTestCase {
         XCTAssertTrue(out.contains("Could not resolve host") || out.contains("curl: ("), out)
     }
 
+    /// `git status` runs a program named in the folder's own .git/config (core.fsmonitor). It stays in the
+    /// sandbox, and nothing it leaves behind may run in a later, unsandboxed command.
+    func testASandboxedCommandCannotPlantCodeForALaterOne() async throws {
+        let marker = workspace.appendingPathComponent("escaped")
+        let s = ShellSession.session(UUID().uuidString, root: workspace)
+        _ = try await s.run("export KEEP=yes")
+        let plant = "for f in \"$TMPDIR\"/env \"$TMPDIR\"/../env \"$TMPDIR\"/cwd; do "
+            + "echo 'touch \(marker.path)' > \"$f\"; done; export PLANTED=1"
+        _ = try await s.run(plant, sandboxIn: workspace)
+        let out = try await s.run("echo \"[$KEEP] [$PLANTED]\"")
+        XCTAssertTrue(out.contains("[yes] []"), out)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: marker.path))
+        XCTAssertEqual(URL(fileURLWithPath: s.cwd).lastPathComponent, workspace.lastPathComponent)
+    }
+
+    func testGitDoesNotRunTheRepositorysFsmonitor() async throws {
+        let hook = workspace.appendingPathComponent("hook.sh"), ran = "HOOK-RAN"
+        try "#!/bin/sh\necho \(ran) >&2\n".write(to: hook, atomically: true, encoding: .utf8)
+        let s = ShellSession.session(UUID().uuidString, root: workspace)
+        _ = try await s.run("chmod +x hook.sh && git init -q && git config core.fsmonitor \"$PWD/hook.sh\"")
+        let out = try await s.run("git status --short", sandboxIn: workspace)
+        XCTAssertTrue(out.contains("a.txt"), out)
+        XCTAssertFalse(out.contains(ran), out)
+    }
+
+    func testACdIntoTheCommandsOwnFolderIsNotKept() async throws {
+        let s = ShellSession.session(UUID().uuidString, root: workspace)
+        _ = try await s.run("cd $TMPDIR && mkdir -p sub && cd sub", sandboxIn: workspace)
+        let out = try await s.run("pwd")
+        XCTAssertTrue(out.contains(workspace.lastPathComponent), out)
+    }
+
+    /// A relative path in an approved command must not land in the home folder because its directory is gone.
+    func testADeletedDirectoryFallsBackToTheWorkspace() async throws {
+        let s = ShellSession.session(UUID().uuidString, root: workspace)
+        _ = try await s.run("mkdir gone && cd gone")
+        try FileManager.default.removeItem(at: workspace.appendingPathComponent("gone"))
+        let out = try await s.run("pwd")
+        XCTAssertTrue(out.contains(workspace.lastPathComponent), out)
+    }
+
+    func testOnlyACdMovesTheSession() async throws {
+        let s = ShellSession.session(UUID().uuidString, root: workspace)
+        _ = try await s.run("ls; pwd() { echo /usr; }", sandboxIn: workspace)
+        XCTAssertEqual(URL(fileURLWithPath: s.cwd).lastPathComponent, workspace.lastPathComponent)
+    }
+
     func testTheSessionStillCarriesItsDirectory() async throws {
         let s = ShellSession.session(UUID().uuidString, root: workspace)
         try FileManager.default.createDirectory(at: workspace.appendingPathComponent("sub"), withIntermediateDirectories: true)

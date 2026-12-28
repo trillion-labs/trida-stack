@@ -31,6 +31,7 @@ extension AppState {
             state.append(("file exists", .bool(url.map { FileManager.default.fileExists(atPath: $0.path) } ?? false)))
             state.append(("new content", .string(ReplyReview.clip(a["content"] as? String ?? "", head: 1200, tail: 300))))
         default:
+            if let u = tools.linkAddress(call) { state.append(("address", .string(u))) }
             state.append(("arguments", .string(ReplyReview.clip(call.arguments, head: 1200, tail: 200))))
         }
         let q = [DecisionQuestion.yesNo("safe", AutoApproval.question)]

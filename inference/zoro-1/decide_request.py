@@ -169,7 +169,11 @@ def question_parts(question, tokenizer):
 
 def _user(tok, text):
     """Caller text can never produce delimiter/control tokens: `<|name|>` is rewritten to `<¦name¦>` first."""
-    return tok(_SPECIAL_RE.sub(r"<¦\1¦>", text), add_special_tokens=False).input_ids
+    return tok(_neutralise(text), add_special_tokens=False).input_ids
+
+
+def _neutralise(text):
+    return _SPECIAL_RE.sub(r"<¦\1¦>", text)
 
 
 def image_input(image, proc, max_pixels, min_pixels):
@@ -302,7 +306,8 @@ REASONING_INSTRUCTION = ("Think it through step by step: work out anything that 
 
 
 def prompt(request):
-    """A decision request -> one user message for the model to reason about: the state, then each question."""
+    """A decision request -> one user message for the model to reason about: the state, then each question. Like
+    `_user`, caller text can never produce control tokens: it could close the message and add its own system turn."""
     parts = [render(request["state"])]
     for qid, q in request["questions"].items():
         lines = [f"Question ({qid}): {render(q.get('instructions')) or qid}"]
@@ -314,7 +319,7 @@ def prompt(request):
         else:
             lines += ["Levels, lowest first:"] + [f"{i}. {render(v)}" for i, v in enumerate(q["criteria"])]
         parts.append("\n".join(lines))
-    return "\n\n".join(parts + [REASONING_INSTRUCTION])
+    return _neutralise("\n\n".join(parts + [REASONING_INSTRUCTION]))
 
 
 def with_reasoning(request, text):

@@ -54,6 +54,9 @@ r = c.chat.completions.create(model="trida", messages=[{"role": "user", "content
 print(r.choices[0].message.content, r.usage)   # usage.trida has tok/s, tok/forward, accept histogram
 ```
 
+The server refuses requests from web pages: a browser UI needs `--allow-origin http://localhost:3000`, and a container
+that calls this machine by name needs `--allow-host host.docker.internal`.
+
 Server flags: `--mode self-spec|causal`, `--gen-block N` (canvas `2N-1`, default 4 → `b7_g4`; see
 "Block size" below), `--temperature/--top-k/--top-p` defaults
 (1.0 / 50 / 0.95, the canonical Trida self-spec setting), `--no-think`, `--max-tokens`,
@@ -77,7 +80,7 @@ N = 8 accepts more per step but each step costs more than it gains, so the defau
 Checkpoints in the vision-language layout (`Qwen3_5ForConditionalGeneration`, with `vision_config`)
 load their Qwen3.5 vision encoder + projector automatically; `convert.py` quantizes the language
 model and keeps the vision tower in bf16. Images go through the server as OpenAI content parts
-(`{"type": "image_url", "image_url": {"url": "data:image/png;base64,..." | "https://..." | "/path"}}`):
+(`{"type": "image_url", "image_url": {"url": "data:image/png;base64,..." | "https://..."}}`; a local `"/path"` only with `--allow-local-images`):
 
 - preprocessing = Qwen2-VL smart resize to multiples of 32 px, normalize, 16×16×2 patches
   (bit-identical to the HF `Qwen2VLImageProcessor` PIL path); `--max-image-pixels` (default
