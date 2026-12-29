@@ -1,9 +1,7 @@
 """BFCL v4 model handler for Trida-7B.
 
-Trida-7B's chat template is Qwen-style ChatML with `<tools>` / `<tool_call>\n{...}\n</tool_call>`
-function-calling — identical to what `QwenFCHandler` already formats and parses. So the handler is a
-thin subclass: it inherits `_format_prompt` (renders the tool system block + ChatML), the
-`<tool_call>` extraction, and `decode_ast` / `decode_execute` unchanged.
+Trida accepts Qwen JSON calls and Qwen3 Coder XML calls. XML parameters are text on the wire,
+so single-turn XML results carry their declared argument types into the separate evaluation run.
 
 Generation itself is done by our OpenAI-compatible server (`serve_trida_openai.py`) over
 `/v1/completions`; this handler only formats prompts and parses text (BFCL prompting path).
@@ -137,31 +135,55 @@ class TridaFCHandler(QwenFCHandler):
                             return None
         return None
 
-    # XML <parameter> values are plain text, so their type has to be recovered from the test's
-    # language: BFCL's Java/JavaScript checkers expect every value as a string, while Python expects
-    # real literals (True, 5, [1, 2]).
+    @override
+    def inference(self, test_entry, include_input_log, exclude_state_log):
+        result, metadata = super().inference(test_entry, include_input_log, exclude_state_log)
+        # BFCL shares a handler across workers and later evaluates the saved results in a new process.
+        # Keep the raw text and just the types together per example. Multi-turn results are lists.
+        if isinstance(result, str) and re.search(r"<tool_call>\s*<function=", result):
+            types = {}
+            for fn in test_entry["function"]:
+                props = (fn.get("parameters") or {}).get("properties") or {}
+                declared = {k: p["type"] for k, p in props.items() if isinstance(p, dict) and p.get("type")}
+                if declared:
+                    types[fn["name"]] = declared
+            if types:
+                result = {"text": result, "parameter_types": types}
+        return result, metadata
+
     @staticmethod
-    def _xml_value(v, language="python"):
-        if language != "python":
+    def _xml_value(v, language="python", declared=None):
+        kinds = declared if isinstance(declared, list) else [declared]
+        if language != "python" or "string" in kinds:
             return v
         try:
-            return json.loads(v)
+            value = json.loads(v)
         except Exception:
-            pass
-        try:
-            return ast.literal_eval(v)
-        except Exception:
-            return v
+            try:
+                value = ast.literal_eval(v)
+            except Exception:
+                return v
+        if not declared or "any" in kinds:
+            return value
+        # Don't turn an incompatible literal into a valid argument, e.g. True into integer 1.
+        accepted = {
+            int: ("integer", "number", "float"), float: ("float", "number"), bool: ("boolean",),
+            list: ("array", "list", "tuple"), tuple: ("tuple",), dict: ("object", "dict"), type(None): ("null",),
+        }
+        return value if any(t in accepted.get(type(value), ()) for t in kinds) else v
 
     @override
     def decode_ast(self, result, language, has_tool_call_tag):
         # QwenFCHandler.decode_ast, with the test language passed down to the parser.
         lang = getattr(language, "value", str(language)).lower()
-        return [{c["name"]: dict(c["arguments"])} for c in self._extract_tool_calls(result, lang)]
+        types = None
+        if isinstance(result, dict) and "parameter_types" in result:
+            result, types = result["text"], result["parameter_types"]
+        return [{c["name"]: dict(c["arguments"])} for c in self._extract_tool_calls(result, lang, types)]
 
     @staticmethod
     @override
-    def _extract_tool_calls(input_string, language="python"):
+    def _extract_tool_calls(input_string, language="python", types=None):
         """Robust superset of Qwen's `<tool_call>` parser. Beyond the inherited normalization
         (missing ``arguments`` / ``arguments`` as a JSON string), this re-parses each
         ``<tool_call>`` block with a brace-balancing loader so the model's frequent extra-trailing-
@@ -169,14 +191,16 @@ class TridaFCHandler(QwenFCHandler):
         call — is recovered. Normalizes every call to ``{"name": str, "arguments": dict}``."""
         raw = []
         for block in re.findall(r"<tool_call>\s*(.*?)\s*</tool_call>", input_string, re.DOTALL):
-            obj = TridaFCHandler._loads_balanced(block)
+            # An XML parameter can itself contain a JSON object. It isn't the outer call.
+            obj = None if block.startswith("<function=") else TridaFCHandler._loads_balanced(block)
             if isinstance(obj, dict):
                 raw.append(obj); continue
             # qwen3_coder XML: <function=NAME><parameter=K>V</parameter>...</function>
             for fm in re.finditer(r"<function=([^>\s]+)\s*>(.*?)</function>", block, re.DOTALL):
                 a = {}
+                params = (types or {}).get(fm.group(1), {})
                 for k, v in re.findall(r"<parameter=([^>]+?)\s*>\s*(.*?)\s*</parameter>", fm.group(2), re.DOTALL):
-                    a[k.strip()] = TridaFCHandler._xml_value(v.strip(), language)
+                    a[k.strip()] = TridaFCHandler._xml_value(v.strip(), language, params.get(k.strip()))
                 raw.append({"name": fm.group(1).strip(), "arguments": a})
         if not raw:  # no tag-wrapped calls parsed -> defer to the inherited extractor
             raw = QwenFCHandler._extract_tool_calls(input_string)
