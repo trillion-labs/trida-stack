@@ -16,7 +16,7 @@ of the prompt came from the cache.
   downloads Zoro-1 (or another Trida checkpoint) from Hugging Face, converts it to MLX q8, and
   loads it. For gated repos, paste an access token; it is used for that download only.
 - **Models.** Lists every checkpoint in `~/models` (for example `Zoro-1-mlx-q8`,
-  `Trida-2.0-4B-1006-mlx-q8`). The default is Zoro-1 q8. Switching models restarts the server.
+  `Trida2.0-4B-mlx-q8`). The default is Zoro-1 q8. Switching models restarts the server.
 - **Decoding.** Self-spec / AR toggle per message, with no restart: it sends `trida_mode`.
   Thinking is always on; the reasoning streams above each reply and collapses when it is done.
 - **Look.** Forest green and sand (`Theme.swift`), following the system's light or dark mode: the
@@ -42,7 +42,7 @@ of the prompt came from the cache.
   copy button, and display math (`$$ … $$`, `\[ … \]`) shown as monospaced LaTeX. The copy button under a
   reply copies the raw Markdown.
 - **Images.** Drag an image onto the composer, choose one, or paste one. Only enabled when the
-  served model has a vision encoder (Zoro-1, Trida-2.0-4B-1006).
+  served model has a vision encoder (Zoro-1).
 - **Agent mode** (always on). The model gets the same tools as `trida_mlx/agent.py`, confined to a
   workspace folder you choose:
   - always on: `list_dir`, `read_file`, `find_files` (by name), `search_files` (inside files),
@@ -56,7 +56,7 @@ of the prompt came from the cache.
     (never `~/.ssh`, `~/.aws`, keychains). Everything else asks, and an approved command runs as you, outside
     the sandbox (so it is not confined to the workspace). Timeout 300 s by
     default, up to 1,800 s per call; long output keeps its first 4,000 and last 8,000 characters;
-  - with a vision model (Zoro-1, Trida-2.0-4B-1006): `view_image` (an image file in the
+  - with a vision model (Zoro-1): `view_image` (an image file in the
     workspace) and `screenshot` (main display; on by default, asks every time, and macOS asks once for
     Screen Recording permission). The picture goes back to the model inside the tool result,
     and the tool card shows a thumbnail.

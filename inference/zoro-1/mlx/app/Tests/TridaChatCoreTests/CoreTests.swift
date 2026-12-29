@@ -324,6 +324,18 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual(log.current, "done")
     }
 
+    /// Every model the app offers must be public: COMPLIANCE.md section 4b records who can download each one.
+    func testOfferedModelsArePublic() throws {
+        let repo = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../../..").standardizedFileURL
+        let rows = try String(contentsOf: repo.appendingPathComponent("COMPLIANCE.md"), encoding: .utf8)
+            .split(separator: "\n").filter { $0.hasPrefix("| derived |") && $0.contains("| public |") }
+        XCTAssertFalse(ModelRecipe.known.isEmpty)
+        for model in ModelRecipe.known {
+            XCTAssertTrue(rows.contains { $0.contains("\(model.repo)`") || $0.contains("[\(model.repo)]") },
+                          "\(model.repo) is not listed as public")
+        }
+    }
+
     func testRecipeFolders() {
         let r = ModelRecipe(repo: "trillionlabs/Zoro-1", note: "")
         XCTAssertEqual(r.rawFolder(), "Zoro-1")
