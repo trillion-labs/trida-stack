@@ -10,7 +10,8 @@
 | 결정 시점 | the PR that adds `inference/gravityocr/` |
 | 결정 | **조건부 채택** |
 | 총점 | **64 / 100** |
-| 재평가 예정 | 2026-12-31, when the advisory exceptions it depends on expire; then every six months |
+| 재평가 기록일 | 2026-12-29 ([below](#re-evaluation-2026-12-29)) |
+| 재평가 예정 | 2027-06-30, then every six months; the advisory exceptions are re-read on their own dates |
 
 ## Relation to 0002
 
@@ -201,9 +202,66 @@ every contribution. GravityOCR's own copies stay MIT.
 - **Records.** Keep [`COMPLIANCE.md`](../../../COMPLIANCE.md) §1 and §2, the asset
   register row and the exception entries in step with the pin.
 
+## Re-evaluation, 2026-12-29
+
+**Proposed result: keep 조건부 채택 at 64, with the same conditions. Next review 2027-06-30.**
+Not yet confirmed by a maintainer. This review does not change the evaluation above.
+
+### New since then
+
+SGLang published advisories in its own repository between 2026-12-14 and 2026-12-23. Eleven cover
+v0.5.10. One is already recorded (CVE-2026-7301, our PYSEC-2026-536); the other ten are not in the
+OSV or GitHub data for the `sglang` package as covering 0.5.10, so our CI scan does not report them.
+
+Each was checked against the v0.5.10 source with our patch applied, and against `serve.sh`. This was a
+source review: no server was started.
+
+| advisory | what it is | fixed in | in our server |
+|---|---|---|---|
+| CVE-2026-15969, GHSA-fpcf-r8v9-57v9 (critical) | code execution through the tensor weight-update routes | 0.5.21 | mitigated: `/update_weights_from_tensor` needs the admin key, which `serve.sh` sets at random and never prints. The LoRA route refuses the request before decoding the tensors, because LoRA is off |
+| CVE-2026-15978, GHSA-cpqq-22v3-2wfm (critical) | weights read or replaced through the weight-transfer routes | 1.0.0 | mitigated: all five routes need the admin key |
+| CVE-2026-15976, GHSA-f4vj-wx52-xw47 (critical) | code execution when loading a legacy `.tar` checkpoint | 0.5.23 | mitigated: GravityOCR ships only `safetensors`, and `/update_weights_from_disk` needs the admin key. **A `CKPT` with `.bin` or `.pt` weights from an untrusted source is exposed** |
+| CVE-2026-5760, GHSA-vc5r-g848-c7rr (high) | `/v1/rerank` runs the checkpoint's chat template without a sandbox | 0.5.11 | mitigated: it runs only for templates that contain the Qwen3 reranker prompt, and GravityOCR's does not. **An untrusted `CKPT` is exposed** |
+| GHSA-7rjx-jh4w-pgw6 (medium) | cache identity cut to 64 bits, so requests can collide | 1.0.0 | affected, on our request path. Same weakness and mitigation as PYSEC-2026-3695 |
+| CVE-2026-15977, GHSA-r8xv-p3w3-58q4 (high) | `/server_info` returns the API keys | 1.0.0 | fixed by our patch, and `serve.sh` refuses gRPC mode |
+| GHSA-q2qw-8xmh-cvvp (medium) | `/set_trace_level` does not check the admin key | 0.5.22 | fixed by our patch |
+| CVE-2026-127222, GHSA-g9rw-rvrw-h747 (high) | the LoRA tensor route does not check the admin key | 0.5.22 | not affected: LoRA is off and `serve.sh` cannot turn it on |
+| CVE-2026-3060, GHSA-xmq5-469h-5mwf (critical) | code execution through the encoder-disaggregation sockets | 0.5.21 | not affected: the sockets open only with `--language-only`, which `serve.sh` refuses |
+| CVE-2026-126021, GHSA-6c2x-4694-jcfw (critical) | code execution through a video request | 0.5.23 | not affected: the diffusion runtime is never started |
+| CVE-2026-7301, GHSA-f86f-x7qc-88rq (critical) | the diffusion scheduler's socket is exposed | 0.5.22 | not affected, as already recorded |
+
+### What did not change
+
+- **PYSEC-2026-535.** The `dill.loads()` call is still in v1.0.1, the latest release. `serve.sh` still
+  refuses the flag that enables it.
+- **The pin.** We are still on v0.5.10. Of the patch's 99 hunks, 67 are rejected on v1.0.1 and another 21
+  change files that no longer exist there. v1.0.1 also needs torch 2.15.0, transformers 5.19.0 and
+  CUDA 13 builds of FlashInfer.
+- **Licence and upkeep.** SGLang is still Apache-2.0 and actively released.
+- **CI.** Dependency scan and advisory gate passed on main on 2026-12-29 (`ae65384`).
+  The weekly patch check last passed on 2026-12-27.
+
+### Score
+
+No change is proposed. For D (7), the two conditions that would lower it still do not hold: the
+unfixed issue on our request path is still low severity, and the critical `dill` call is still behind
+a flag the launcher refuses. The case for a lower score is that ten more advisories now apply to the
+pinned version and we cannot take the upstream fixes without porting the patch.
+
+### Follow-up
+
+1. **Say in the README that `CKPT` must be a trusted checkpoint**, because of the two rows in bold.
+2. **Read SGLang's own [advisory page](https://github.com/sgl-project/sglang/security/advisories) at
+   every review.** The CI scan does not cover it. If these advisories reach OSV with v0.5.10 in range,
+   the CI gate will fail until each has an entry in `exceptions.md`.
+3. **Decide whether to port the patch to 1.x.** That is the only way to take the fixes. It needs a GPU
+   run to validate.
+4. **Re-read the exceptions on their own dates.** For this environment the first are two `orjson`
+   entries on 2027-01-31, then six entries on 2027-03-31.
+
 ## Re-evaluation trigger
 
-- **Dates.** 2026-12-31, when the exceptions expire, and every six months after that.
+- **Dates.** 2027-06-30, and every six months after that.
 - **Earlier, immediately, on any of these:**
   - a new advisory against SGLang v0.5.10 on a path we run;
   - an upstream fix for PYSEC-2026-535 or -3695 in a release we could move to;
