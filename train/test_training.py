@@ -12,6 +12,7 @@ from train import checkpoint, distributed
 from train import train as trainer
 from train.cli import build_parser
 from train.data.loaders import TrainingLoaders
+from train.models.block_diffusion import bucketed_clean_len
 from train.optimizer import MAX_NONFINITE_STEPS, apply_optimizer_step, build_optimizer, get_lr
 
 
@@ -278,6 +279,19 @@ def test_legacy_model_imports_share_the_implementation():
     assert old_dense is block_diffusion
     assert old_hybrid is hybrid
     assert old_hybrid._cu_seqlens_from_seg is hybrid._cu_seqlens_from_seg
+
+
+@pytest.mark.parametrize(
+    "needed, buckets, expected",
+    [
+        (10, None, 16),
+        (0, None, 8),
+        (10, [64, 30], 32),
+        (100, [32, 64], 104),
+    ],
+)
+def test_bucketed_clean_len(needed, buckets, expected):
+    assert bucketed_clean_len(needed, 8, buckets) == expected
 
 
 def test_single_turn_keeps_empty_think_block_but_rejects_other_prefix_changes():
