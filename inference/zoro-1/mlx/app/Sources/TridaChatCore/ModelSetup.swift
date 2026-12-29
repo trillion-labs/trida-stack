@@ -14,7 +14,6 @@ public struct ModelRecipe: Identifiable, Hashable, Sendable {
 
     public static let known: [ModelRecipe] = [
         ModelRecipe(repo: "trillionlabs/Zoro-1", note: "Recommended. Agent + vision, ~10 GB download"),
-        ModelRecipe(repo: "trillionlabs/Trida-2.0-4B-1006", note: "Vision-language Trida, ~10 GB download"),
         ModelRecipe(repo: "trillionlabs/Trida2.0-4B", note: "Text-only Trida, ~8 GB download"),
     ]
 
