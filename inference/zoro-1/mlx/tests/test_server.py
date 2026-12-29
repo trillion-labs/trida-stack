@@ -139,3 +139,110 @@ def test_missing_decision_head_returns_503(checkpoint, tmp_path):
         assert e.value.headers["Deprecation"] == "true"
         assert e.value.headers["Link"] == '</v1/systemone>; rel="successor-version"'
         assert "error" in json.loads(e.value.read())
+
+
+@pytest.mark.parametrize("mode", ["causal", "self-spec"])
+def test_prefill_cancels_between_chunks_and_keeps_cache_valid(checkpoint, mode):
+    from trida_mlx.decode import DecodeStats, SamplingParams
+    from trida_mlx.engine import Engine
+
+    eng = Engine(str(checkpoint), mode=mode, prefill_chunk=8)
+    prompt = eng.encode("<|im_start|>user\n" + "hello world " * 40 + "<|im_end|>\n<|im_start|>assistant\n")
+    assert len(prompt) > 40
+    # Warm up a fresh engine on the same follow-up prompt as the reference answer.
+    ref_eng = Engine(str(checkpoint), mode=mode, prefill_chunk=8)
+    follow = eng.encode("<|im_start|>user\nhi there<|im_end|>\n<|im_start|>assistant\n")
+    sp = SamplingParams(temperature=0.0)
+    ref_tokens = [t for chunk in ref_eng.generate_ids(follow, max_tokens=16, sampling=sp) for t in chunk]
+    # Also check the exact same long prompt after a cancelled prefill matches a fresh engine.
+    ref_long = [t for chunk in ref_eng.generate_ids(prompt, max_tokens=16, sampling=sp) for t in chunk]
+
+    seen_chunks = 0
+    cancelled = False
+
+    def cancel_after_one():
+        return cancelled
+
+    def on_progress(done, total):
+        nonlocal seen_chunks, cancelled
+        seen_chunks += 1
+        cancelled = True
+
+    stats = DecodeStats()
+    out = [t for chunk in eng.generate_ids(prompt, max_tokens=16, sampling=sp, stats=stats,
+                                          progress=on_progress, cancelled=cancel_after_one) for t in chunk]
+    assert out == []
+    assert stats.finish_reason == "cancelled"
+    assert seen_chunks == 1  # stopped between chunk 1 and chunk 2, not after the whole prompt
+    assert eng.cache.length < len(prompt)
+    assert [t for chunk in eng.generate_ids(follow, max_tokens=16, sampling=sp) for t in chunk] == ref_tokens
+    assert [t for chunk in eng.generate_ids(prompt, max_tokens=16, sampling=sp) for t in chunk] == ref_long
+
+
+def test_prefill_cancels_when_cancelled_during_progress_cb(checkpoint):
+    from trida_mlx.decode import DecodeStats, SamplingParams
+    from trida_mlx.engine import Engine
+
+    eng = Engine(str(checkpoint), mode="causal", prefill_chunk=8)
+    prompt = eng.encode("alpha beta gamma " * 20)
+    assert len(prompt) >= 40
+    calls = 0
+
+    def cancel():
+        return calls >= 2
+
+    def progress(done, total):
+        nonlocal calls
+        calls += 1
+
+    # Verify a non-chat prompt (no <|im_start|> snapshots) also rolls back cleanly on cancel.
+    stats = DecodeStats()
+    out = list(eng.generate_ids(prompt, max_tokens=8, sampling=SamplingParams(temperature=0.0),
+                                stats=stats, progress=progress, cancelled=cancel))
+    assert out == []
+    assert stats.finish_reason == "cancelled"
+    assert calls == 2
+    assert eng.cache.length == 0
+    assert eng.cache.pos == 0
+
+
+def test_non_streaming_disconnect_cancels_and_keeps_cache_valid(checkpoint):
+    import socket
+    import urllib.request
+    from urllib.parse import urlparse
+
+    follow = {"messages": [{"role": "user", "content": "hi"}], "max_tokens": 12, "temperature": 0}
+    long_req = {"messages": [{"role": "user", "content": "count slowly " * 120}], "max_tokens": 4000, "temperature": 0}
+    with server(checkpoint, "--prefill-chunk", 8) as (base, _):
+        ref_resp = post(base + "/chat/completions", follow)
+        ref = ref_resp["choices"][0]["message"]["content"]
+        ref_prompt_tokens = ref_resp["usage"]["prompt_tokens"]
+        u = urlparse(base)
+        payload = json.dumps(long_req).encode()
+        raw = (
+            f"POST {u.path}/chat/completions HTTP/1.1\r\n"
+            f"Host: {u.hostname}:{u.port}\r\n"
+            f"Content-Type: application/json\r\n"
+            f"Content-Length: {len(payload)}\r\n"
+            f"\r\n"
+        ).encode() + payload
+        with socket.create_connection((u.hostname, u.port), timeout=5) as sock:
+            sock.sendall(raw)
+            time.sleep(0.15)  # let the worker pick up the chunked prefill before hanging up
+        deadline = time.monotonic() + 5.0
+        last = None
+        while time.monotonic() < deadline:
+            with urllib.request.urlopen(f"http://{u.hostname}:{u.port}/stats", timeout=2) as r:
+                last = json.load(r)["last"]
+            if last and last["prompt_tokens"] > ref_prompt_tokens and last["finish_reason"] == "cancelled":
+                break
+            time.sleep(0.05)
+        assert last is not None and last["prompt_tokens"] > ref_prompt_tokens, last
+        assert last["finish_reason"] == "cancelled", last
+        assert last["new_tokens"] < 4000, last
+        t0 = time.monotonic()
+        after = post(base + "/chat/completions", follow)["choices"][0]["message"]["content"]
+        elapsed = time.monotonic() - t0
+        assert after == ref
+        assert elapsed < 5.0
+

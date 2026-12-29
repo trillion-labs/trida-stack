@@ -221,6 +221,10 @@ def _gdr(q, k, v, g, beta, state):
     return gated_delta_ops(q, k, v, g, beta, state)
 
 
+class PrefillCancelled(Exception):
+    """Raised between prefill chunks when the caller cancels the request."""
+
+
 class TridaRuntime:
     def __init__(self, model: qwen3_5.Model, prefill_chunk: int = 512, fused_gdn: bool = True,
                  vision: Optional[VisionTower] = None, image_token_id: int = 248056):
@@ -239,6 +243,7 @@ class TridaRuntime:
         self.args = self.lm.args
         self.prefill_chunk = prefill_chunk
         self.progress_cb = None  # optional fn(tokens_done_this_call) during long prefills
+        self.cancel_cb = None  # optional fn() -> bool checked between prefill chunks
         self._mask_cache: dict = {}
 
     # -- cache ------------------------------------------------------------------
@@ -402,11 +407,14 @@ class TridaRuntime:
         Returns the float32 logits [V] of the last token, or normalized hidden states
         [len(hidden_positions), D] at the requested token indices (no vocabulary projection)."""
         assert cache.pending is None and tokens
+        if self.cancel_cb is not None and self.cancel_cb():
+            raise PrefillCancelled()
         if hidden_positions is not None:
             if not hidden_positions or sorted(set(hidden_positions)) != list(hidden_positions) or not all(
                 0 <= i < len(tokens) for i in hidden_positions
             ):
                 raise ValueError("hidden_positions must be sorted, unique indices into tokens")
+        pre_snap = cache.snapshot() if self.cancel_cb is not None else None
         hidden = []
         has_image = any(t < 0 for t in tokens)
         if has_image:
@@ -444,6 +452,9 @@ class TridaRuntime:
             cache.tokens.extend(chunk)
             if s + self.prefill_chunk < len(tokens):
                 mx.eval([l.ssm if isinstance(l, GDNState) else l.keys for l in cache.layers])
+                if self.cancel_cb is not None and self.cancel_cb():
+                    cache.restore(pre_snap)
+                    raise PrefillCancelled()
                 if self.progress_cb is not None:
                     self.progress_cb(len(chunk))
         if has_image:

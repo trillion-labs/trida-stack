@@ -20,7 +20,7 @@ from typing import Iterator, Optional
 import mlx.core as mx
 
 from .decode import DecodeStats, SamplingParams, ar_generate, selfspec_generate
-from .model import DEFAULT_MODEL, TridaRuntime, load_model, mask_id_of
+from .model import DEFAULT_MODEL, PrefillCancelled, TridaRuntime, load_model, mask_id_of
 from .vision import ImageProcessorConfig, image_key, load_image, preprocess
 
 
@@ -227,9 +227,11 @@ class Engine:
     # -- generation -------------------------------------------------------------
     def generate_ids(self, prompt: list, *, max_tokens: int = 2048, sampling: Optional[SamplingParams] = None,
                      mode: Optional[str] = None, stats: Optional[DecodeStats] = None,
-                     progress=None, stop_ids: Optional[set] = None) -> Iterator[list]:
+                     progress=None, cancelled=None, stop_ids: Optional[set] = None) -> Iterator[list]:
         """Yields lists of new token ids. Caller must hold ``self.lock``.
         ``progress(done, total)`` is called between prefill chunks (keep-alives for clients).
+        ``cancelled()`` is checked between prefill chunks; returning True rolls back the
+        in-flight prefill and ends generation with ``finish_reason = "cancelled"``.
         ``stop_ids``: extra tokens that end the generation like EOS (e.g. ``</think>``)."""
         eos_ids = self.eos_ids | set(stop_ids or ())
         sp = sampling or SamplingParams()
@@ -238,6 +240,7 @@ class Engine:
         t = time.perf_counter()
         self._position_cache(prompt)
         reused = self.cache.length
+        self.rt.cancel_cb = cancelled
         if progress is not None:
             done = [0]
             total = len(prompt) - reused
@@ -246,27 +249,32 @@ class Engine:
                 done[0] += k
                 progress(done[0], total)
             self.rt.progress_cb = _cb
+        pre_s = 0.0
+        gen = None
         try:
             self._prefill_to_snapshot(prompt)
-        except BaseException:
-            self.rt.progress_cb = None
-            raise
-        pre_s = time.perf_counter() - t
-        if mode in ("causal", "ar"):
-            gen = ar_generate(self.rt, self.cache, prompt, max_new_tokens=max_tokens, eos_ids=eos_ids,
-                              sp=sp, stats=stats)
-        else:
-            gen = selfspec_generate(self.rt, self.cache, prompt, max_new_tokens=max_tokens,
-                                    eos_ids=eos_ids, sp=sp, mask_id=self.mask_id, n=self.n, stats=stats)
-        try:
+            pre_s = time.perf_counter() - t
+            if mode in ("causal", "ar"):
+                gen = ar_generate(self.rt, self.cache, prompt, max_new_tokens=max_tokens, eos_ids=eos_ids,
+                                  sp=sp, stats=stats)
+            else:
+                gen = selfspec_generate(self.rt, self.cache, prompt, max_new_tokens=max_tokens,
+                                        eos_ids=eos_ids, sp=sp, mask_id=self.mask_id, n=self.n, stats=stats)
             for i, chunk in enumerate(gen):
                 if i == 0:
                     self.rt.progress_cb = None
                 yield chunk
+        except PrefillCancelled:
+            pre_s = 0.0
+            stats.prompt_tokens = len(prompt)
+            stats.finish_reason = "cancelled"
+            return
         finally:
-            gen.close()
+            if gen is not None:
+                gen.close()
             self.rt.progress_cb = None
-            stats.prefill_s += pre_s
+            self.rt.cancel_cb = None
+            stats.prefill_s += pre_s or (time.perf_counter() - t)
             stats.reused_tokens = reused
             self.last_stats = stats.as_dict()
 
