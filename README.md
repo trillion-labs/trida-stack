@@ -9,7 +9,8 @@
 </p>
 
 <p align="center">
-  <b>One repo for turning an autoregressive LLM into a block-diffusion LLM that also makes typed decisions, and for serving it.</b>
+  <b>Turn an LLM into a diffusion LLM.</b><br>
+  Train it, serve it on a GPU, or run it on your Mac. One open source repo.
 </p>
 
 <p align="center">
@@ -18,15 +19,14 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="License"></a>
 </p>
 
-Two independent stacks:
-
-| | stack | what it does |
+| 🏋️ Train | ⚡ Serve on a GPU | 💻 Run on a Mac |
 |---|---|---|
-| 🏋️ | **`train/`** | **AR → diffusion conversion.** Block-diffusion SFT starting from a *pretrained AR checkpoint* (no diffusion pretraining), with an AR auxiliary loss so the same weights keep a working causal head. Optional **typed-decision joint training** (a pointer head for yes/no, choice and score questions) and **image inputs** for vision-language checkpoints. |
-| ⚡ | **`inference/<model>/`** | **nano-inference: one small, nanoGPT-style serving stack per model.** [`inference/zoro-1/`](inference/zoro-1/) serves `trillionlabs/Zoro-1`: self-speculative generation and typed decisions from one checkpoint, OpenAI-compatible, on **SGLang**, **vLLM** or **MLX**. [`inference/gravityocr/`](inference/gravityocr/) serves `trillionlabs/GravityOCR` (document OCR, GLM-OCR based) with self-speculative decoding on upstream SGLang. |
+| Start from an existing checkpoint. No training from scratch. | SGLang or vLLM, with an OpenAI-compatible API. | A chat app and a local server. No cloud, no API key. |
+| [Training guide](train/README.md) · [Supported models](#supported-model-families) | [Serving guide](inference/zoro-1/README.md) | [Chat app](#zoro-1-chat-macos-app) · [Local server](inference/zoro-1/mlx/README.md) |
 
-`train/` and `inference/` do not import each other. `benchmark/` holds the heavier agentic eval
-harnesses; `inference/` ships its own quick quality/throughput benchmarks (gsm8k / mmlu_pro).
+**New here? Help us build it.** Pick a [good first issue](https://github.com/trillion-labs/trida-stack/contribute)
+and comment `/take`. You don't need a GPU. Questions are welcome in
+[Discussions](https://github.com/trillion-labs/trida-stack/discussions), in English or Korean.
 
 ---
 
@@ -70,6 +70,20 @@ cd app && zsh build_app.sh --install
 ```
 On first launch, *Get a Model* downloads Zoro-1 and converts it to MLX. See the
 [app README](inference/zoro-1/mlx/app/README.md) for every feature.
+
+---
+
+## What's in this repo
+
+Two independent stacks:
+
+| | stack | what it does |
+|---|---|---|
+| 🏋️ | **`train/`** | **AR → diffusion conversion.** Block-diffusion SFT starting from a *pretrained AR checkpoint* (no diffusion pretraining), with an AR auxiliary loss so the same weights keep a working causal head. Optional **typed-decision joint training** (a pointer head for yes/no, choice and score questions) and **image inputs** for vision-language checkpoints. |
+| ⚡ | **`inference/<model>/`** | **nano-inference: one small, nanoGPT-style serving stack per model.** [`inference/zoro-1/`](inference/zoro-1/) serves `trillionlabs/Zoro-1`: self-speculative generation and typed decisions from one checkpoint, OpenAI-compatible, on **SGLang**, **vLLM** or **MLX**. [`inference/gravityocr/`](inference/gravityocr/) serves `trillionlabs/GravityOCR` (document OCR, GLM-OCR based) with self-speculative decoding on upstream SGLang. |
+
+`train/` and `inference/` do not import each other. `benchmark/` holds the heavier agentic eval
+harnesses; `inference/` ships its own quick quality/throughput benchmarks (gsm8k / mmlu_pro).
 
 ---
 
