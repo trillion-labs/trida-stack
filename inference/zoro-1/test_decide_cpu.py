@@ -52,6 +52,22 @@ def test_parse_rejects(bad, msg):
         parse(bad)
 
 
+def test_pixels_defaults_and_positive_integer():
+    from decide_request import _pixels
+
+    assert _pixels({}, "max_image_pixels", 1024) == 1024
+    assert _pixels({"max_image_pixels": None}, "max_image_pixels", 1024) == 1024
+    assert _pixels({"max_image_pixels": 9}, "max_image_pixels", 1024) == 9
+
+
+@pytest.mark.parametrize("value", [0, -1, True, 1.5, "9"])
+def test_pixels_rejects_invalid_values(value):
+    from decide_request import _pixels
+
+    with pytest.raises(RequestError, match="max_image_pixels"):
+        _pixels({"max_image_pixels": value}, "max_image_pixels", 1024)
+
+
 def test_json_like():
     from decide_request import _json_like
 
