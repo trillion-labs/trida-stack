@@ -10,7 +10,7 @@
 
 <p align="center">
   <b>Turn an LLM into a diffusion LLM.</b><br>
-  Train it, serve it on a GPU, or run it on your Mac. One open source repo.
+  Train it, serve it on a GPU, or run it on your Mac with no internet. One open source repo.
 </p>
 
 <p align="center">
@@ -21,13 +21,16 @@
 
 | 🏋️ Train | ⚡ Serve on a GPU | 💻 Run on a Mac |
 |---|---|---|
-| Start from an existing checkpoint. No training from scratch. | SGLang or vLLM, with an OpenAI-compatible API. | A chat app and a local server. No cloud, no API key. |
+| Start from an existing checkpoint. No training from scratch. | SGLang or vLLM, with an OpenAI-compatible API. | A chat app and a local server. Works offline: no cloud, no API key. |
 | [Training guide](train/README.md) · [Supported models](#supported-model-families) | [Serving guide](inference/zoro-1/README.md) | [Chat app](#zoro-1-chat-macos-app) · [Local server](inference/zoro-1/mlx/README.md) |
 
 <p align="center">
   <img src="docs/assets/zoro-1-chat-mac.gif" alt="Zoro-1 Chat on a Mac writes a Python function that counts vowels, with two examples, and shows 39 tok/s under the reply" width="720"><br>
   <sub>Zoro-1 (8-bit) on an M3 Pro MacBook with 18 GB, at real speed. The wait before the answer (about 9 seconds) is trimmed.</sub>
 </p>
+
+**Works without internet.** Once the model is downloaded, Zoro-1 runs entirely on your Mac. Only the app's
+optional web tools need a connection.
 
 **1.7× faster on the same Mac:** 39 tok/s when Zoro-1 drafts tokens in blocks, 23 tok/s one token at a time.
 That is the average of four prompts. Code gains about 2×, Korean about 1.3×. [Try it on your Mac](inference/zoro-1/mlx/README.md).

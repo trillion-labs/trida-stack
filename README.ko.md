@@ -10,7 +10,7 @@
 
 <p align="center">
   <b>LLM을 디퓨전 LLM으로 바꿔 보세요.</b><br>
-  학습부터 GPU 서빙, Mac 실행까지 오픈소스 저장소 하나로 할 수 있습니다.
+  학습부터 GPU 서빙, 인터넷 없이 Mac에서 실행하는 것까지 오픈소스 저장소 하나로 할 수 있습니다.
 </p>
 
 <p align="center">
@@ -21,13 +21,16 @@
 
 | 🏋️ 학습 | ⚡ GPU에서 서빙 | 💻 Mac에서 실행 |
 |---|---|---|
-| 공개된 체크포인트에서 시작합니다. 처음부터 학습할 필요가 없습니다. | SGLang이나 vLLM으로 OpenAI 호환 API를 제공합니다. | 채팅 앱과 로컬 서버가 있습니다. 클라우드도 API 키도 필요 없습니다. |
+| 공개된 체크포인트에서 시작합니다. 처음부터 학습할 필요가 없습니다. | SGLang이나 vLLM으로 OpenAI 호환 API를 제공합니다. | 채팅 앱과 로컬 서버가 있습니다. 인터넷, 클라우드, API 키 없이 동작합니다. |
 | [학습 가이드](train/README.md) · [지원하는 모델](#지원하는-모델-계열) | [서빙 가이드](inference/zoro-1/README.md) | [채팅 앱](#zoro-1-chat-macos-앱) · [로컬 서버](inference/zoro-1/mlx/README.md) |
 
 <p align="center">
   <img src="docs/assets/zoro-1-chat-mac.gif" alt="Mac의 Zoro-1 Chat이 모음 개수를 세는 Python 함수를 예시 두 개와 함께 작성하고, 답변 아래에 39 tok/s를 표시합니다" width="720"><br>
   <sub>M3 Pro MacBook(18GB)에서 실행한 Zoro-1(8비트)입니다. 실제 속도이며, 답변 전 대기 시간(약 9초)은 잘라냈습니다.</sub>
 </p>
+
+**인터넷 없이 동작합니다.** 모델을 한 번 내려받으면 Zoro-1은 Mac 안에서만 실행됩니다.
+앱의 웹 검색 같은 선택 기능에만 인터넷이 필요합니다.
 
 **같은 Mac에서 1.7배 빠릅니다.** 토큰을 블록 단위로 생성하면 39 tok/s, 하나씩 생성하면 23 tok/s입니다.
 프롬프트 네 개의 평균이며, 코드는 약 2배, 한국어는 약 1.3배 빨라집니다. [내 Mac에서 실행해 보기](inference/zoro-1/mlx/README.md)
