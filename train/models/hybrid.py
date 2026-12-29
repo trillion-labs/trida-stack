@@ -212,6 +212,44 @@ def _make_varlen_gdr(orig, fused: bool = False):
     return scan
 
 
+_MEMSTAGE = []
+_TIMES, _TSTK, _TLAST = {}, [], [None]
+def _tmark(name):
+    """Time since the previous mark goes to `name` (recurrence stages)."""
+    import time as _t
+    if _TLAST[0] is None: return
+    torch.cuda.synchronize(); now = _t.time()
+    if name: _TIMES[name] = _TIMES.get(name, 0.0) + now - _TLAST[0]
+    _TLAST[0] = now
+def _timed(name, fn):
+    import time as _t, functools
+    @functools.wraps(fn)
+    def w(*a, **k):
+        if _TLAST[0] is None: return fn(*a, **k)
+        torch.cuda.synchronize(); t=_t.time(); r=fn(*a, **k); torch.cuda.synchronize(); _TIMES[name]=_TIMES.get(name,0.0)+_t.time()-t; return r
+    return w
+def _install_time_probe(layers):
+    import time as _t, functools, atexit, os
+    _TLAST[0] = 0.0
+    def pre(m, i, n=None): torch.cuda.synchronize(); _TSTK.append(_t.time())
+    def post(m, i, o, n=None):
+        torch.cuda.synchronize(); d = _t.time() - _TSTK.pop(); _TIMES[n] = _TIMES.get(n, 0.0) + d
+    for layer in layers:
+        for n, m in layer.named_modules():
+            if n and n.count(".") <= 1:
+                m.register_forward_pre_hook(functools.partial(pre, n="module " + n)); m.register_forward_hook(functools.partial(post, n="module " + n))
+        layer.register_forward_pre_hook(functools.partial(pre, n="LAYER total")); layer.register_forward_hook(functools.partial(post, n="LAYER total"))
+    def dump():
+        tot = _TIMES.get("LAYER total", 1e-9)
+        for k, v in sorted(_TIMES.items(), key=lambda kv: -kv[1]): print(f"[timeprobe] {v:8.2f} s  {100 * v / tot:5.1f}% of layer forward  {k}", flush=True)
+    atexit.register(dump)
+
+
+def _mark(name):
+    if _MEMSTAGE:
+        torch.cuda.synchronize(); _MEMSTAGE.append((name, torch.cuda.memory_allocated()))
+
+
 def _two_stream_shared_refine(q, k, v, g, beta, *, L, V, cu, block_size, causal_mode_clean,
                               causal_mode_noisy):
     """Shared-clean two-stream recurrence for ``[x0 ; xt_1 ; … ; xt_V]`` (``q``… are ``[B, (1+V)L, H, D]``,
@@ -232,8 +270,11 @@ def _two_stream_shared_refine(q, k, v, g, beta, *, L, V, cu, block_size, causal_
         s = x[:, i * L:(i + 1) * L]
         return s.reshape(1, B0 * L, *s.shape[2:]) if packed else s
 
+    _mark("before recurrence (projections, conv, l2norm)")
+    _tmark(None)
     q_c, k_c, v_c, g_c, b_c = (stream(t, 0) for t in (q, k, v, g, beta))
     Bk, Tc, H, K = q_c.shape
+    if _MEMSTAGE: print(f"[memprobe]   recurrence shapes q {tuple(q.shape)} {q.dtype} v {tuple(v.shape)} g {tuple(g.shape)} {g.dtype} block {block_size} chunk {_ck.compute_aligned_chunk_size(block_size)}", flush=True)
     Dv = v_c.shape[-1]
     scale = K ** -0.5
     chunk_size = _ck.compute_aligned_chunk_size(block_size)
@@ -244,17 +285,36 @@ def _two_stream_shared_refine(q, k, v, g, beta, *, L, V, cu, block_size, causal_
     o_clean, _, h_chunks = _ck.ChunkBlockCausalGDAWithHFunction.apply(
         q_c, k_c, v_c, g_c, b_c, scale, block_size, None, False,
         causal_mode_clean, cu, False, chunk_size)
+    _mark("clean pass (o_clean, h_chunks)")
+    _tmark('recurrence: clean pass')
     h_all = _ck.chunk_refine_gda_state(k=k_c, v=v_c, g=g_c, beta=b_c, h0=None, h_chunks=h_chunks,
                                        block_size=block_size, chunk_size=chunk_size, cu_seqlens=cu)
+    _mark("h_all (refined clean states)")
+    _tmark('recurrence: h_all refine')
     outs = [o_clean]
+    _share = os.environ.get("TRIDA_SHARED_NOISY_INIT") == "1"
+    if _share:   # every view starts its blocks from the same clean states: build that tensor once, let autograd sum the views
+        noisy_init = _ck._h_all_to_noisy_init(h_all, cu_seqlens=cu, block_size=block_size)
     for vi in range(1, V + 1):
         q_n, k_n, v_n, g_n, b_n = (stream(t, vi) for t in (q, k, v, g, beta))
+        if _share:
+            BN = Bk * N
+            o_n, _ = _ck.HybridBlockCausalGDAFunction.apply(
+                q_n.reshape(BN, block_size, H, K), k_n.reshape(BN, block_size, H, K), v_n.reshape(BN, block_size, H, Dv),
+                g_n.reshape(BN, block_size, H), b_n.reshape(BN, block_size, H), scale, block_size, noisy_init, False,
+                causal_mode_noisy, False, None, None, chunk_size, None)
+            outs.append(o_n.reshape(Bk, N * block_size, H, Dv))
+            continue
         outs.append(_ck._noisy_batched_forward(
             q_n, k_n, v_n, g_n, b_n, h_all, Bk, N, block_size, H, K, Dv, scale, False,
             causal_mode_noisy=causal_mode_noisy, chunk_size=chunk_size, cu_seqlens=cu))
+    _mark("noisy passes (all views)")
+    _tmark('recurrence: noisy passes')
     if packed:
         outs = [o.reshape(B0, L, H, Dv) for o in outs]
-    return torch.cat(outs, dim=1)
+    _r = torch.cat(outs, dim=1)
+    _tmark('recurrence: output cat')
+    return _r
 
 
 def _make_two_stream_gdr(orig, block_size, causal_mode_clean, causal_mode_noisy, nviews_getter=None):
@@ -321,7 +381,7 @@ def _make_two_stream_gdr(orig, block_size, causal_mode_clean, causal_mode_noisy,
         return _two_stream_shared_refine(
             q, k, value, g, beta, L=L, V=V, cu=cu, block_size=block_size,
             causal_mode_clean=causal_mode_clean, causal_mode_noisy=causal_mode_noisy), None
-    return scan
+    return _timed('fn two-stream scan (l2norm + recurrence)', scan)
 
 
 def _make_two_stream_conv(block_size, cu_getter=None, nviews_getter=None):
@@ -367,6 +427,11 @@ def _make_two_stream_conv(block_size, cu_getter=None, nviews_getter=None):
         # shared clean stream (see _make_two_stream_gdr): one [x0 ; xt_v] pair per view; the conv is
         # depthwise/width-4 so the repeated clean half is negligible.
         L = xt.shape[1] // (1 + V)
+        if (os.environ.get("TRIDA_CONV_SHARED") == "1" and cu is not None and L % block_size == 0
+                and block_size >= weight.shape[1] and act in ("silu", "swish")):
+            from train.kernels_ext.conv_shared import BlockTrainConvSharedFunction
+            y = BlockTrainConvSharedFunction.apply(xt, weight, bias, block_size, act, cu, V).transpose(1, 2)
+            return y if os.environ.get("TRIDA_CONV_NOCOPY") == "1" else y.contiguous()   # the caller transposes straight back
         outs = []
         for vi in range(V):
             sl = slice((1 + vi) * L, (2 + vi) * L)
@@ -375,7 +440,7 @@ def _make_two_stream_conv(block_size, cu_getter=None, nviews_getter=None):
                 outs.append(o[:, :L])
             outs.append(o[:, L:])
         return torch.cat(outs, dim=1).transpose(1, 2).contiguous()   # [B, conv_dim, (1+V)L]
-    return conv_fn
+    return _timed('fn two-stream conv', conv_fn)
 
 
 def _flare_block_diff_mask_mod(b, h, q_idx, kv_idx, *, block_size, n, causal_x0, causal_xt, doc_ids=None):
@@ -980,8 +1045,42 @@ class HFBlockDiffusionHybrid(HFBlockDiffusion):
                    if (getattr(self, "activation_offload", False) and gc_active)
                    else contextlib.nullcontext())
         with offload:
-            for layer in self.tm.layers:
-                if gc_active:
+            import os
+            no_gc = int(os.environ.get("TRIDA_NO_GC_LAYERS", "0"))   # first N layers keep their activations
+            if os.environ.get("TRIDA_TIME_PROBE") and not getattr(self, "_tprobed", False):
+                self._tprobed = True; _install_time_probe(self.tm.layers)
+            _probe = [int(x) for x in os.environ.get("TRIDA_MEM_PROBE", "").split(",") if x] if not getattr(self, "_probed", False) else []
+            for li, layer in enumerate(self.tm.layers):
+                if li in _probe:
+                    _hs, _rec, _stk = [], [], []
+                    def _pre(m, i, n=None): torch.cuda.synchronize(); _stk.append(torch.cuda.memory_allocated())
+                    def _post(m, i, o, n=None): torch.cuda.synchronize(); _rec.append((n, (torch.cuda.memory_allocated() - _stk.pop()) / 2**30))
+                    import functools
+                    for n, m in layer.named_modules():
+                        if n and n.count(".") <= 1:
+                            _hs.append(m.register_forward_pre_hook(functools.partial(_pre, n=n)))
+                            _hs.append(m.register_forward_hook(functools.partial(_post, n=n)))
+                    torch.cuda.synchronize(); _m0 = torch.cuda.memory_allocated()
+                    _MEMSTAGE.clear(); _MEMSTAGE.append(("start", _m0))
+                    hidden = run(layer, hidden)
+                    torch.cuda.synchronize(); _m1 = torch.cuda.memory_allocated()
+                    for h in _hs: h.remove()
+                    print(f"[memprobe] layer {li} ({type(layer).__name__}) input {tuple(hidden.shape)} {hidden.dtype} kept {(_m1 - _m0) / 2**30:.2f} GiB", flush=True)
+                    for n, d in _rec: print(f"[memprobe]   layer {li} module {n}: {d:+.2f} GiB", flush=True)
+                    for (n0, a0), (n1, a1) in zip(_MEMSTAGE, _MEMSTAGE[1:]): print(f"[memprobe]   layer {li} recurrence stage {n1}: {(a1 - a0) / 2**30:+.2f} GiB", flush=True)
+                    _MEMSTAGE.clear()
+                    if li == max(_probe): self._probed = True
+                    continue
+                if gc_active and os.environ.get("TRIDA_GC_MODE") == "sub":
+                    # keep the token mixer's activations; recompute only the norms and the MLP (cheap) in backward.
+                    # The layer is still called through its own __call__, so the FSDP hooks run as usual.
+                    Lm = getattr(layer, "_orig_mod", layer)
+                    if not getattr(Lm, "_sub_fwd", False):
+                        import types
+                        Lm.forward = types.MethodType(_sub_checkpoint_forward, Lm); Lm._sub_fwd = True
+                    hidden = run(layer, hidden)
+                    continue
+                if gc_active and li >= no_gc:
                     hidden = checkpoint(lambda x, l=layer: run(l, x), hidden, use_reentrant=False)
                 else:
                     hidden = run(layer, hidden)
@@ -1418,3 +1517,17 @@ class HFBlockDiffusionHybrid(HFBlockDiffusion):
         if return_logits:
             return self.model.lm_head(hidden[:, :L, :]), loss, logs
         return loss, logs
+
+
+def _sub_checkpoint_forward(self, hidden_states, position_embeddings=None, attention_mask=None, position_ids=None,
+                            past_key_values=None, **kwargs):
+    """Same arithmetic as the decoder layer's forward; only the norms and the MLP are checkpointed."""
+    from torch.utils.checkpoint import checkpoint
+    x = checkpoint(self.input_layernorm, hidden_states, use_reentrant=False)
+    if self.layer_type == "linear_attention":
+        a = self.linear_attn(hidden_states=x, cache_params=past_key_values, attention_mask=attention_mask, **kwargs)
+    else:
+        a, _ = self.self_attn(hidden_states=x, attention_mask=attention_mask, position_ids=position_ids,
+                              past_key_values=past_key_values, position_embeddings=position_embeddings, **kwargs)
+    h = hidden_states + a
+    return h + checkpoint(lambda t: self.mlp(self.post_attention_layernorm(t)), h, use_reentrant=False)

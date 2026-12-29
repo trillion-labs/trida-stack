@@ -1,3 +1,4 @@
+import os
 """Native-torch FSDP2 training harness for HF block-diffusion (any HF causal LM).
 
 Launch with torchrun:
@@ -121,6 +122,13 @@ def run_training(args, dev, model, loaders, optim):
             if batch is None:  # collator dropped every sample in this micro-batch
                 continue
             batch = {k: v.to(dev, non_blocking=True) for k, v in batch.items()}
+            _pd = os.environ.get("TRIDA_PROF_DIR")
+            if _pd and global_step == int(os.environ.get("TRIDA_PROF_START", "6")) and not hasattr(model, "_prof"):
+                from torch.profiler import profile, ProfilerActivity
+                torch.cuda.synchronize(); model._prof = profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA], with_stack=bool(os.environ.get("TRIDA_PROF_STACK")), record_shapes=bool(os.environ.get("TRIDA_PROF_SHAPES"))); model._prof.__enter__()
+                model._prof_t = {"t0": time.time(), "fwd": 0.0, "bwd": 0.0, "opt": 0.0, "steps": 0}
+            _pt = getattr(model, "_prof_t", None)
+            if _pt is not None: torch.cuda.synchronize(); _ta = time.time()
             is_boundary = (micro + 1) % args.grad_accum == 0
             model.set_requires_gradient_sync(is_boundary and decision_iter is None)   # with Decision, its last micro syncs
             images = {k: batch[k] for k in ("pixel_values", "image_grid_thw", "mrope_pos") if k in batch}
@@ -128,7 +136,9 @@ def run_training(args, dev, model, loaders, optim):
                                seg_id=batch.get("seg_id"), resp_pos=batch.get("resp_pos"),
                                resp_block=batch.get("resp_block"), turn_id=batch.get("turn_id"),
                                **images)
+            if _pt is not None: torch.cuda.synchronize(); _tb = time.time(); _pt["fwd"] += _tb - _ta
             (loss / args.grad_accum).backward()
+            if _pt is not None: torch.cuda.synchronize(); _tc = time.time(); _pt["bwd"] += _tc - _tb
             running["loss"] += loss.item()
             running["diff"] += logs["diff_loss"].item()
             running["ar"] += logs["ar_loss"].item()
@@ -144,6 +154,21 @@ def run_training(args, dev, model, loaders, optim):
 
             lr, gnorm = apply_optimizer_step(model, optim, global_step, args)
             global_step += 1
+            if _pt is not None:
+                torch.cuda.synchronize(); _pt["opt"] += time.time() - _tc; _pt["steps"] += 1
+                if _pt["steps"] >= int(os.environ.get("TRIDA_PROF_STEPS", "2")):
+                    import json as _json
+                    _pt["wall"] = time.time() - _pt["t0"]; model._prof.__exit__(None, None, None)
+                    ka = model._prof.key_averages()
+                    open(os.path.join(_pd, "phase_summary.json"), "w").write(_json.dumps(_pt))
+                    open(os.path.join(_pd, "key_averages_cuda.txt"), "w").write(ka.table(sort_by="self_cuda_time_total", row_limit=70, max_name_column_width=70))
+                    open(os.path.join(_pd, "key_averages_cpu.txt"), "w").write(ka.table(sort_by="self_cpu_time_total", row_limit=40, max_name_column_width=70))
+                    if os.environ.get("TRIDA_PROF_SHAPES"):
+                        rows = sorted(model._prof.key_averages(group_by_input_shape=True), key=lambda e: -e.self_device_time_total)[:90]
+                        open(os.path.join(_pd, "by_shape.txt"), "w").write("\n".join(f"{e.self_device_time_total / 1e6:8.3f}s {e.count:6d} {e.key[:60]:60s} {str(e.input_shapes)[:150]}" for e in rows))
+                    if os.environ.get("TRIDA_PROF_STACK"):
+                        open(os.path.join(_pd, "key_averages_stack.txt"), "w").write(model._prof.key_averages(group_by_stack_n=6).table(sort_by="self_cuda_time_total", row_limit=60, max_name_column_width=40, max_src_column_width=110))
+                    model._prof_t = None; os.environ.pop("TRIDA_PROF_DIR")
 
             if global_step % args.log_every == 0:
                 log_text_progress(args, dev, running, global_step, lr, gnorm, t0, run, decision_iter)
