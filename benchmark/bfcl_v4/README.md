@@ -22,6 +22,10 @@ shim below is kept because the published BFCL numbers were produced with it. So 
 - `serve_trida_openai.py` — single-GPU OpenAI `/v1/completions` + `/v1/models` server around Trida.
 - `router.py` — round-robin router over the per-GPU replicas.
 - `trida_handler.py` — `TridaFCHandler` (BFCL handler; symlinked into the BFCL package).
+  For single-turn XML calls with declared types, `bfcl generate` saves the original `text` and
+  `parameter_types` together in `result`. This keeps Python string arguments such as ZIP codes
+  intact during `bfcl evaluate`. Java and JavaScript still receive text. Older plain-text results
+  still use literal inference, so regenerate them to use the schema.
 - `register_bfcl.sh` — installs BFCL + registers Trida (`model_config.py` + handler symlink). Idempotent.
 - `run_eval.sh` — launches the pool, runs `bfcl generate` + `bfcl evaluate`, collects scores.
 - `bfcl_eval.sbatch` — 1 node × 8 GPU on `a GPU node` (local only; not tracked).
