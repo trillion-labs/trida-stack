@@ -33,7 +33,7 @@ final class DecidePanel: ObservableObject {
     @Published var image: Data?
     @Published var reasoning = "auto"
     @Published var threshold = 0.7
-    @Published var maxReasoningTokens = 8192
+    @Published var maxReasoningTokens = DecisionSettings.reasoningLimit
 
     @Published var running = false
     @Published var phase = ""
@@ -243,7 +243,7 @@ struct DecideView: View {
             }
             HStack {
                 Stepper("Reasoning budget: \(panel.maxReasoningTokens) tokens", value: $panel.maxReasoningTokens,
-                        in: 128...8192, step: 128)
+                        in: 128...DecisionSettings.reasoningLimit, step: 128)
                 Spacer()
                 Text(app.settings.selfSpec ? "self-spec" : "AR").foregroundStyle(.secondary).font(.caption)
             }

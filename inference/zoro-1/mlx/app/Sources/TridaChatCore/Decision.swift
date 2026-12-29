@@ -94,14 +94,17 @@ public struct DecisionQuestion: Sendable, Codable {
 }
 
 public struct DecisionSettings: Sendable {
+    /// The server's default `--reasoning-token-limit`; it answers 400 to a larger budget.
+    public static let reasoningLimit = 4096
+
     /// "auto": reason when the top probability is below `threshold`; "always"; "never".
     public var reasoning = "auto"
     public var threshold = 0.7
-    public var maxReasoningTokens = 8192
+    public var maxReasoningTokens = Self.reasoningLimit
     public var selfSpec = true
     public var maxImagePixels = 448 * 448
 
-    public init(reasoning: String = "auto", threshold: Double = 0.7, maxReasoningTokens: Int = 8192, selfSpec: Bool = true) {
+    public init(reasoning: String = "auto", threshold: Double = 0.7, maxReasoningTokens: Int = Self.reasoningLimit, selfSpec: Bool = true) {
         self.reasoning = reasoning
         self.threshold = threshold
         self.maxReasoningTokens = maxReasoningTokens

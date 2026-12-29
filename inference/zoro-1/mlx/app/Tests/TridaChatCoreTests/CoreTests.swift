@@ -408,6 +408,19 @@ final class DecisionTests: XCTestCase {
         XCTAssertNotNil(try JSONSerialization.jsonObject(with: body.data))
     }
 
+    /// The server refuses a budget above its limit, so the app must not ask for more than the server's default.
+    func testReasoningBudgetFitsTheServerDefault() throws {
+        let mlx = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../..").standardizedFileURL
+        let source = try String(contentsOf: mlx.appendingPathComponent("trida_mlx/decide_request.py"), encoding: .utf8)
+        let name = "DEFAULT_REASONING_TOKEN_LIMIT = "
+        let line = try XCTUnwrap(source.split(separator: "\n").first { $0.hasPrefix(name) })
+        let limit = try XCTUnwrap(Int(line.dropFirst(name.count).prefix { $0.isNumber }))
+
+        let body = Decision.body(state: .object([]), questions: [], settings: DecisionSettings())
+        let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: body.data) as? [String: Any])
+        XCTAssertEqual(sent["max_reasoning_tokens"] as? Int, limit)
+    }
+
     func testChoiceDecisionFromResponse() throws {
         let r: [String: Any] = [
             "answers": ["click": ["choice": "2", "probabilities": ["1": 0.3, "2": 0.6, "3": 0.1]]],
