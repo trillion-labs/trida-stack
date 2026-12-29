@@ -9,7 +9,8 @@
 </p>
 
 <p align="center">
-  <b>자기회귀(AR) LLM을 유형별 의사결정(typed decision)까지 할 수 있는 블록 디퓨전(block diffusion) LLM으로 전환하고 서빙하기 위한 학습·추론 도구를 제공합니다.</b>
+  <b>LLM을 디퓨전 LLM으로 바꿔 보세요.</b><br>
+  학습부터 GPU 서빙, 인터넷 없이 Mac에서 실행하는 것까지 오픈소스 저장소 하나로 할 수 있습니다.
 </p>
 
 <p align="center">
@@ -18,15 +19,25 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="License"></a>
 </p>
 
-학습과 추론을 위한 두 개의 독립적인 스택으로 구성되어 있습니다.
-
-| | 스택 | 주요 기능 |
+| 🏋️ 학습 | ⚡ GPU에서 서빙 | 💻 Mac에서 실행 |
 |---|---|---|
-| 🏋️ | **`train/`** | **AR → 디퓨전 전환.** 별도의 디퓨전 사전학습 없이 *사전학습된 AR 체크포인트*에 블록 디퓨전 지도 미세조정(SFT)을 바로 적용합니다. AR 보조 손실을 함께 사용해 동일한 가중치로 자기회귀 생성도 수행할 수 있도록 학습합니다. 선택적으로 **유형별 의사결정(typed decision) 공동 학습**(예/아니오·선택·점수형 질문에 답하는 포인터 헤드)과 비전-언어 체크포인트의 **이미지 입력 학습**을 지원합니다. |
-| ⚡ | **`inference/<model>/`** | **nano-inference: nanoGPT 스타일의 간결한 모델별 서빙 스택.** [`inference/zoro-1/`](inference/zoro-1/)은 `trillionlabs/Zoro-1`을 서빙합니다. 하나의 체크포인트로 self-speculative 디코딩과 유형별 의사결정을 지원합니다. **SGLang**, **vLLM**, **MLX** 백엔드에서 OpenAI 호환 API를 제공합니다. [`inference/gravityocr/`](inference/gravityocr/)는 업스트림 SGLang에서 self-speculative 디코딩으로 `trillionlabs/GravityOCR`(GLM-OCR 기반 문서 OCR)를 서빙합니다. |
+| 공개된 체크포인트에서 시작합니다. 처음부터 학습할 필요가 없습니다. | SGLang이나 vLLM으로 OpenAI 호환 API를 제공합니다. | 채팅 앱과 로컬 서버가 있습니다. 인터넷, 클라우드, API 키 없이 동작합니다. |
+| [학습 가이드](train/README.md) · [지원하는 모델](#지원하는-모델-계열) | [서빙 가이드](inference/zoro-1/README.md) | [채팅 앱](#zoro-1-chat-macos-앱) · [로컬 서버](inference/zoro-1/mlx/README.md) |
 
-`train/`과 `inference/` 사이에는 상호 임포트 의존성이 없습니다. `benchmark/`는 에이전트 평가를 위한 종합 평가 도구를,
-`inference/`는 품질과 처리량을 간단히 측정할 수 있는 벤치마크(gsm8k / mmlu_pro)를 제공합니다.
+<p align="center">
+  <img src="docs/assets/zoro-1-chat-mac.gif" alt="Mac의 Zoro-1 Chat이 모음 개수를 세는 Python 함수를 예시 두 개와 함께 작성하고, 답변 아래에 39 tok/s를 표시합니다" width="720"><br>
+  <sub>M3 Pro MacBook(18GB)에서 실행한 Zoro-1(8비트)입니다. 실제 속도이며, 답변 전 대기 시간(약 9초)은 잘라냈습니다.</sub>
+</p>
+
+**인터넷 없이 동작합니다.** 모델을 한 번 내려받으면 Zoro-1은 Mac 안에서만 실행됩니다.
+앱의 웹 검색 같은 선택 기능에만 인터넷이 필요합니다.
+
+**같은 Mac에서 1.7배 빠릅니다.** 토큰을 블록 단위로 생성하면 39 tok/s, 하나씩 생성하면 23 tok/s입니다.
+프롬프트 네 개의 평균이며, 코드는 약 2배, 한국어는 약 1.3배 빨라집니다. [내 Mac에서 실행해 보기](inference/zoro-1/mlx/README.md)
+
+**처음 오셨나요? 함께 만들어 주세요.** [good first issue](https://github.com/trillion-labs/trida-stack/contribute)를 하나 골라
+`/take`라고 댓글을 달면 됩니다. GPU는 필요 없습니다. 질문은
+[Discussions](https://github.com/trillion-labs/trida-stack/discussions)에 한국어나 영어로 편하게 남겨 주세요.
 
 ---
 
@@ -68,6 +79,20 @@ cd app && zsh build_app.sh --install
 ```
 처음 실행하면 *Get a Model*이 Zoro-1을 내려받아 MLX로 변환합니다. 모든 기능은
 [앱 README](inference/zoro-1/mlx/app/README.md)를 참고하세요.
+
+---
+
+## 저장소 구성
+
+학습과 추론을 위한 두 개의 독립적인 스택으로 구성되어 있습니다.
+
+| | 스택 | 주요 기능 |
+|---|---|---|
+| 🏋️ | **`train/`** | **AR → 디퓨전 전환.** 별도의 디퓨전 사전학습 없이 *사전학습된 AR 체크포인트*에 블록 디퓨전 지도 미세조정(SFT)을 바로 적용합니다. AR 보조 손실을 함께 사용해 동일한 가중치로 자기회귀 생성도 수행할 수 있도록 학습합니다. 선택적으로 **유형별 의사결정(typed decision) 공동 학습**(예/아니오·선택·점수형 질문에 답하는 포인터 헤드)과 비전-언어 체크포인트의 **이미지 입력 학습**을 지원합니다. |
+| ⚡ | **`inference/<model>/`** | **nano-inference: nanoGPT 스타일의 간결한 모델별 서빙 스택.** [`inference/zoro-1/`](inference/zoro-1/)은 `trillionlabs/Zoro-1`을 서빙합니다. 하나의 체크포인트로 self-speculative 디코딩과 유형별 의사결정을 지원합니다. **SGLang**, **vLLM**, **MLX** 백엔드에서 OpenAI 호환 API를 제공합니다. [`inference/gravityocr/`](inference/gravityocr/)는 업스트림 SGLang에서 self-speculative 디코딩으로 `trillionlabs/GravityOCR`(GLM-OCR 기반 문서 OCR)를 서빙합니다. |
+
+`train/`과 `inference/` 사이에는 상호 임포트 의존성이 없습니다. `benchmark/`는 에이전트 평가를 위한 종합 평가 도구를,
+`inference/`는 품질과 처리량을 간단히 측정할 수 있는 벤치마크(gsm8k / mmlu_pro)를 제공합니다.
 
 ---
 
