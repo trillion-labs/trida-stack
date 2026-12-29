@@ -21,6 +21,8 @@ import json
 import pathlib
 import queue
 import re
+import select
+import socket
 import sys
 import threading
 from typing import Optional
@@ -242,8 +244,10 @@ class _Job:
         progress = (lambda done, total: self.out.put(("progress", done, total))) if self.want_progress else None
         sp = self.sampling
         produced: list = []
+        cancelled = lambda: self.cancelled
         gen = ENGINE.generate_ids(self.prompt, max_tokens=self.max_tokens, sampling=sp,
-                                  mode=body.get("trida_mode"), stats=stats, progress=progress)
+                                  mode=body.get("trida_mode"), stats=stats, progress=progress,
+                                  cancelled=cancelled)
         try:
             for ids in gen:
                 produced.extend(ids)
@@ -278,7 +282,7 @@ class _Job:
             stats2 = DecodeStats()
             detok2 = IncrementalDetokenizer(ENGINE.tokenizer)
             gen2 = ENGINE.generate_ids(self.prompt + produced + ENGINE.encode(forced), max_tokens=rest, sampling=sp,
-                                       mode=body.get("trida_mode"), stats=stats2)
+                                       mode=body.get("trida_mode"), stats=stats2, cancelled=cancelled)
             try:
                 for ids in gen2:
                     if self.cancelled:
@@ -294,7 +298,8 @@ class _Job:
             stats.forwards += stats2.forwards
             stats.decode_s += stats2.decode_s + stats2.prefill_s
             stats.finish_reason = "repetition" if stats2.finish_reason == "repetition" else stats2.finish_reason
-            stats.loop_stopped_thinking = True
+            if stats2.finish_reason != "cancelled":
+                stats.loop_stopped_thinking = True
         if sp.gate_log:
             stats.gate_blocked = sorted({p for p, _ in sp.gate_log}, reverse=True)[:8]
             sys.stderr.write(f"[trida-mlx] tool-call gate blocked <tool_call> {len(sp.gate_log)}x, raw p up to "
@@ -537,6 +542,17 @@ class Handler(BaseHTTPRequestHandler):
         want = int(body.get("max_completion_tokens") or body.get("max_tokens") or DEFAULTS["max_tokens"])
         return max(1, min(want, ctx - len(prompt)))
 
+    def _client_gone(self) -> bool:
+        try:
+            readable, _, _ = select.select([self.connection], [], [], 0)
+            if not readable:
+                return False
+            return self.connection.recv(1, socket.MSG_PEEK) == b""
+        except BlockingIOError:
+            return False
+        except OSError:
+            return True
+
     def _run(self, prompt: list, body: dict, sampling: SamplingParams, on_delta, keepalive=None):
         """Generate on the MLX worker thread; call on_delta(text) here per decoded delta.
         Returns (full_text, stats). A client disconnect cancels the generation."""
@@ -544,9 +560,18 @@ class Handler(BaseHTTPRequestHandler):
         job = _Job(prompt, body, max_tokens, sampling, want_progress=keepalive is not None)
         WORKER.submit(job)
         text = ""
+        next_check = 0.0
         try:
             while True:
-                kind, *val = job.out.get()
+                if time.monotonic() >= next_check:
+                    if self._client_gone():
+                        self.close_connection = True
+                        raise ConnectionResetError("client disconnected")
+                    next_check = time.monotonic() + 0.05
+                try:
+                    kind, *val = job.out.get(timeout=0.05)
+                except queue.Empty:
+                    continue
                 if kind == "delta":
                     text += val[0]
                     on_delta(val[0])
