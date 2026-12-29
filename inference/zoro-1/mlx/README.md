@@ -1,9 +1,9 @@
 # inference/zoro-1/mlx — on-device self-speculative decoding (Apple Silicon)
 
-Runs **[`trillionlabs/Trida2.0-4B`](https://huggingface.co/trillionlabs/Trida2.0-4B)** and the
-vision-language **[`trillionlabs/Trida-2.0-4B-1006`](https://huggingface.co/trillionlabs/Trida-2.0-4B-1006)**
-on a Mac with **MLX**, in the same three pieces as the GPU stacks next door — but in-process, one
-stream, no CUDA:
+Runs **[`trillionlabs/Zoro-1`](https://huggingface.co/trillionlabs/Zoro-1)** (text, images and decisions) and
+**[`trillionlabs/Zoro`](https://huggingface.co/trillionlabs/Zoro)** (text only, formerly `Trida2.0-4B`)
+on a Mac with **MLX**. Once a model is downloaded and converted, it runs without internet.
+It has the same three pieces as the GPU stacks next door — but in-process, one stream, no CUDA:
 
 | | file | what |
 |---|---|---|
@@ -28,21 +28,35 @@ trailing comments). If another venv is active, `deactivate` first.
 ```bash
 cd inference/zoro-1/mlx
 uv sync
-uv run hf auth login
-uv run trida-mlx-convert --model trillionlabs/Trida2.0-4B --out ~/models/Trida2.0-4B-mlx-q8 --bits 8
-uv run trida-mlx-verify --model ~/models/Trida2.0-4B-mlx-q8
-uv run trida-mlx-bench --model ~/models/Trida2.0-4B-mlx-q8 --max-tokens 512 --out bench_q8.json
-uv run trida-mlx-server --model ~/models/Trida2.0-4B-mlx-q8 --port 8080
+uv run trida-mlx-convert --model trillionlabs/Zoro-1 --out ~/models/Zoro-1-mlx-q8 --bits 8
+uv run trida-mlx-server --model ~/models/Zoro-1-mlx-q8 --port 8080
+```
+
+`convert` downloads Zoro-1 (about 9 GB, no login needed) and writes an 8-bit copy of about 5 GB. Have about
+15 GB of free disk space. On Macs with 16–18 GB of memory, use q8 or q6 (`--bits 6`).
+
+With the server running, try the agent in a second terminal:
+
+```bash
 uv run trida-mlx-agent --workdir ~/some/project "summarize what this repo does"
 ```
+
+To check the model and measure its speed, stop the server first so they don't share memory:
+
+```bash
+uv run trida-mlx-verify --model ~/models/Zoro-1-mlx-q8
+uv run trida-mlx-bench --model ~/models/Zoro-1-mlx-q8 --max-tokens 512 --out bench_q8.json
+```
+
+`verify` checks canvas rows == AR logits and greedy self-spec == greedy AR. A quantized model can report
+`diverged` with a margin near 0: two next tokens were almost tied and rounding picked the other one
+(see [Notes and limits](#notes-and-limits)). `bench` compares causal vs
+self-spec (add `--temperature 1` for sampled).
 
 The console scripts are aliases for `python -m trida_mlx.<server|agent|convert|verify|bench>`.
 Without uv: `pip install -e .` (or `pip install -r requirements.txt` and run from this directory), on Python 3.11–3.13.
 
-`uv sync` makes a Python 3.12 `.venv` from `uv.lock`. `convert` resolves the private checkpoint
-(needs `hf auth login`), `verify` checks canvas rows == AR logits and greedy self-spec == greedy AR,
-`bench` compares causal vs self-spec (add `--temperature 1` for sampled), then serve and point the
-agent (second terminal) at it. q8 is ≈4.5 GB, bf16 ≈8 GB; on 16–18 GB Macs use q8 or q6.
+`uv sync` makes a Python 3.12 `.venv` from `uv.lock`.
 
 Any OpenAI client works against the server:
 
@@ -65,17 +79,18 @@ Server flags: `--mode self-spec|causal`, `--gen-block N` (canvas `2N-1`, default
 
 ## Block size
 
-Both checkpoints were trained with `bd_size` 8, and the 1006 model card's GPU self-spec config is
-`b15_g8`. On a Mac the canvas is not free: M3 Pro 18 GB, q8 Trida-2.0-4B-1006, greedy, 512 tokens:
+Zoro-1 was trained with a block size of 8, and its GPU self-spec config is `b15_g8`. On a Mac the canvas is
+not free. M3 Pro 18 GB, Zoro-1 q8, greedy, average of two `trida-mlx-bench` runs (four prompts, up to 512 tokens each):
 
 | N (canvas) | causal tok/s | self-spec tok/s | tok/forward | step vs AR step | speedup |
 |---|---:|---:|---:|---:|---:|
-| 4 (7) | 26.2 | **52.4** | 2.40 | 1.18× | **2.00×** |
-| 8 (15) | 25.9 | 43.0 | 2.72 | 1.64× | 1.66× |
+| 4 (7) | 22.9 | **38.7** | 2.22 | 1.31× | **1.69×** |
+| 8 (15) | 22.4 | 30.7 | 2.50 | 1.82× | 1.37× |
 
 N = 8 accepts more per step but each step costs more than it gains, so the default is N = 4.
+The gain depends on the text. At N = 4 it was about 2× on code and tool calls and 1.3× on Korean.
 
-## Images (Trida-2.0-4B-1006)
+## Images (Zoro-1)
 
 Checkpoints in the vision-language layout (`Qwen3_5ForConditionalGeneration`, with `vision_config`)
 load their Qwen3.5 vision encoder + projector automatically; `convert.py` quantizes the language
@@ -178,11 +193,11 @@ Hermes talks to any OpenAI-compatible endpoint; the server advertises `context_l
 
 ```bash
 # terminal 1
-uv run trida-mlx-server --model ~/models/Trida2.0-4B-mlx-q8 --port 8080 --served-model-name trida2.0-4b
+uv run trida-mlx-server --model ~/models/Zoro-1-mlx-q8 --port 8080 --served-model-name zoro-1
 # terminal 2 (one-time config)
 hermes config set model.provider custom
 hermes config set model.base_url http://127.0.0.1:8080/v1
-hermes config set model.default trida2.0-4b
+hermes config set model.default zoro-1
 hermes config set model.api_key local
 hermes -t terminal,file          # a small toolset: ~4.6K prompt tokens instead of ~11K
 ```
@@ -290,7 +305,7 @@ compares answer keys, types, and numeric fields, and exits nonzero on mismatches
   Metal kernel (`trida_mlx/kernels.py`, one launch per layer; `--no-fused-gdn` to A/B): verify step
   49.8 → 44.5 ms on M3 Pro q8, i.e. 1.13× an AR step (39.3 ms). LM-head row skipping on cold starts
   is available (`bench --skip-rows`) but measured slower, so it is off. (N = 4.)
-- **Tool calls.** The Trida-2.0-4B-1006 model card reports lower BFCL scores for self-spec than AR on
+- **Tool calls.** An earlier checkpoint (Trida-2.0-4B-1006, not public) had lower BFCL scores for self-spec than AR on
   the SGLang path (unclosed `</tool_call>`). Here greedy self-spec reproduces AR token for token and
   sampled self-spec keeps the AR distribution, so that gap should not appear — but measure it; and
   `--mode causal` (or `"trida_mode": "causal"` per request) is the fallback.
