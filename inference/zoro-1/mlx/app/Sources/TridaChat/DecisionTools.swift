@@ -62,7 +62,7 @@ enum DecisionTools {
 
 extension AppState {
     var decisionSettings: DecisionSettings {
-        DecisionSettings(reasoning: "auto", threshold: 0.7, maxReasoningTokens: 8192, selfSpec: settings.selfSpec)
+        DecisionSettings(reasoning: "auto", threshold: 0.7, selfSpec: settings.selfSpec)
     }
 
     /// Streams one decision, showing progress (and the reasoning as it is written) through `progress`. With
