@@ -43,6 +43,7 @@ dependencies = { file = ["requirements.txt"] }
 pythonpath = ["inference/zoro-1", "."]
 # CPU-only tests (no GPU, no network). The vLLM test additionally needs torch.
 testpaths = [
+  "inference/zoro-1/vllm/vllm_native_diffusion/test_prefill_cpu.py",
   "inference/zoro-1/test_smoke.py",
   "inference/zoro-1/test_jev.py",
   "inference/zoro-1/test_decide_cpu.py",

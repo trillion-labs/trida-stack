@@ -698,13 +698,25 @@ class TridaDiffusionSampler:
 
     # -- request lifecycle (called by the runner via ModelState) ------------
     def add_request(self, req_idx: int, prompt_len: int, sampling_params: Any) -> None:
+        if _SS_SPECSHAPE and _SS_SAMPLE:
+            # Re-register even greedy slots to clear a previous occupant's processors.
+            # Greedy verification historically ignored penalties, bias and constraints.
+            if sampling_params.temperature == 0:
+                sampling_params = type(sampling_params)(temperature=0.0, seed=sampling_params.seed)
+            self._base_sampler.add_request(req_idx, prompt_len, sampling_params)
+            return
         self.sampling_states.add_request(req_idx, sampling_params)
 
     def apply_staged_writes(self) -> None:
+        if _SS_SPECSHAPE and _SS_SAMPLE:
+            self._base_sampler.apply_staged_writes()
+            return
         self.sampling_states.apply_staged_writes()
 
     @property
     def penalties_state(self):
+        if _SS_SPECSHAPE and _SS_SAMPLE:
+            return self._base_sampler.penalties_state
         from types import SimpleNamespace
         return SimpleNamespace(output_bin_counts=None)
 
@@ -737,7 +749,28 @@ class TridaDiffusionSampler:
         cu = input_batch.cu_num_logits_np
         last_logit_np = cu[done_idx + 1] - 1
         last_logit = async_copy_to_gpu(last_logit_np.astype(np.int64), device=logits.device)
-        seed = logits[last_logit].argmax(dim=-1)           # [len(ps)]
+        prompt_logits = logits[last_logit]  # advanced indexing keeps the runner's logits intact
+        if _SELFSPEC:
+            prompt_logits[:, self.mask_id] = float("-inf")
+        seed = prompt_logits.argmax(dim=-1)
+        if _SS_SPECSHAPE and _SS_SAMPLE:
+            # Canvas-as-query uses greedy verification, so only spec-shape samples.
+            # Only completed, non-greedy prompts. In mixed batches a request index
+            # need not be its logit index, and neither is the persistent slot ID.
+            rows = np.flatnonzero(self.sampling_states.temperature.np[ps] > 0)
+            if len(rows):
+                selected = async_copy_to_gpu(rows, device=logits.device)
+                indices = last_logit[selected]
+                tokens = input_batch.logits_indices[indices]
+                sampled, _ = self._base_sampler.sample(
+                    prompt_logits[selected],
+                    expanded_idx_mapping=async_copy_to_gpu(ps[rows], device=logits.device),
+                    idx_mapping_np=ps[rows],
+                    pos=input_batch.positions[tokens],
+                    input_ids=input_batch.input_ids[tokens],
+                    expanded_local_pos=input_batch.expanded_local_pos[indices],
+                )
+                seed[selected] = sampled.to(seed.dtype)
         ps_gpu = async_copy_to_gpu(ps.astype(np.int64), device=logits.device)
         states.seed[ps_gpu] = seed
         states.has_seed[ps_gpu] = True
@@ -904,7 +937,11 @@ class TridaDiffusionSampler:
             all_acc = n_acc == k
             acc = (j[None, :] < n_acc[:, None]).to(torch.int64)
         else:
+            mask_logits = logits_3d[:, :, self.mask_id]
+            saved = mask_logits.clone()
+            mask_logits.fill_(float("-inf"))
             am = logits_3d.argmax(dim=-1)                                   # [nd, blk] (exact-greedy path only)
+            mask_logits.copy_(saved)
             match = (am[:, : N - 1] == canvas[:, 1:N]) & (j[None, :] < k[:, None])
             acc = torch.cumprod(match.to(torch.int64), dim=1)
             n_acc = acc.sum(dim=1)                                          # [nd] in [0, k]
