@@ -204,8 +204,10 @@ every contribution. GravityOCR's own copies stay MIT.
 
 ## Re-evaluation, 2026-12-29
 
-**Proposed result: keep 조건부 채택 at 64, with the same conditions. Next review 2027-06-30.**
-Not yet confirmed by a maintainer. This review does not change the evaluation above.
+**Result: keep 조건부 채택 at 64, with the same conditions. Next review 2027-06-30.**
+Decided by Luke Kim (@usik-luke-trl), trida-stack maintainer, on 2026-12-30: stay on v0.5.10, accept
+that `CKPT` must be a trusted checkpoint, and keep the score. The advisory table below has not had a
+second technical check yet. This review does not change the evaluation above.
 
 ### New since then
 
@@ -250,7 +252,8 @@ pinned version and we cannot take the upstream fixes without porting the patch.
 
 ### Follow-up
 
-1. **Say in the README that `CKPT` must be a trusted checkpoint**, because of the two rows in bold.
+1. **`CKPT` must be a trusted checkpoint**, because of the two rows in bold. The
+   [README](../../../inference/gravityocr/README.md#security) now says so.
 2. **Read SGLang's own [advisory page](https://github.com/sgl-project/sglang/security/advisories) at
    every review.** The CI scan does not cover it. If these advisories reach OSV with v0.5.10 in range,
    the CI gate will fail until each has an entry in `exceptions.md`.
