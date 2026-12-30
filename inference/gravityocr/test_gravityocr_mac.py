@@ -70,6 +70,20 @@ def test_parse_rejects_bad_requests(body):
         serve_mac.parse_chat_request(body)
 
 
+@pytest.mark.parametrize("text,prompt_tokens,completion_tokens", [
+    ("합계\n12,000원\n", 17, 4),
+    ("", 9, 0),
+])
+def test_chat_response_preserves_text_and_sums_tokens(text, prompt_tokens, completion_tokens):
+    out = serve_mac.chat_response("glm-ocr", text, prompt_tokens, completion_tokens)
+
+    assert out["choices"][0]["message"]["content"] == text
+    usage = out["usage"]
+    assert usage["prompt_tokens"] == prompt_tokens
+    assert usage["completion_tokens"] == completion_tokens
+    assert usage["total_tokens"] == prompt_tokens + completion_tokens
+
+
 @pytest.fixture
 def server():
     calls = []
