@@ -206,8 +206,9 @@ every contribution. GravityOCR's own copies stay MIT.
 
 **Result: keep 조건부 채택 at 64, with the same conditions. Next review 2027-06-30.**
 Decided by Luke Kim (@usik-luke-trl), trida-stack maintainer, on 2026-12-30: stay on v0.5.10, accept
-that `CKPT` must be a trusted checkpoint, and keep the score. The advisory table below has not had a
-second technical check yet. This review does not change the evaluation above.
+that `CKPT` must be a trusted checkpoint, and keep the score. @dohyunkim-trl checked the advisory
+table against our patched v0.5.10 on 2026-12-30 and generally agreed; their two clarifications are
+included. This review does not change the evaluation above.
 
 ### New since then
 
@@ -223,8 +224,8 @@ source review: no server was started.
 | CVE-2026-15969, GHSA-fpcf-r8v9-57v9 (critical) | code execution through the tensor weight-update routes | 0.5.21 | mitigated: `/update_weights_from_tensor` needs the admin key, which `serve.sh` sets at random and never prints. The LoRA route refuses the request before decoding the tensors, because LoRA is off |
 | CVE-2026-15978, GHSA-cpqq-22v3-2wfm (critical) | weights read or replaced through the weight-transfer routes | 1.0.0 | mitigated: all five routes need the admin key |
 | CVE-2026-15976, GHSA-f4vj-wx52-xw47 (critical) | code execution when loading a legacy `.tar` checkpoint | 0.5.23 | mitigated: GravityOCR ships only `safetensors`, and `/update_weights_from_disk` needs the admin key. **A `CKPT` with `.bin` or `.pt` weights from an untrusted source is exposed** |
-| CVE-2026-5760, GHSA-vc5r-g848-c7rr (high) | `/v1/rerank` runs the checkpoint's chat template without a sandbox | 0.5.11 | mitigated: it runs only for templates that contain the Qwen3 reranker prompt, and GravityOCR's does not. **An untrusted `CKPT` is exposed** |
-| GHSA-7rjx-jh4w-pgw6 (medium) | cache identity cut to 64 bits, so requests can collide | 1.0.0 | affected, on our request path. Same weakness and mitigation as PYSEC-2026-3695 |
+| CVE-2026-5760, GHSA-vc5r-g848-c7rr (high) | `/v1/rerank` runs the checkpoint's chat template without a sandbox | 0.5.11 | mitigated: it runs only if the chat template contains the Qwen3 reranker prompt or the model path contains `qwen3-vl` or `qwen3vl`. Neither is true for the default GravityOCR checkpoint. **An untrusted `CKPT` is exposed** |
+| GHSA-7rjx-jh4w-pgw6 (medium) | cache identity cut to 64 bits, so requests can collide | 1.0.0 | affected, on our request path: the multimodal embedding cache is on by default. Same weakness and mitigation as PYSEC-2026-3695. Upstream rates it medium; we rate the remaining risk low, because only trusted clients should reach the server |
 | CVE-2026-15977, GHSA-r8xv-p3w3-58q4 (high) | `/server_info` returns the API keys | 1.0.0 | fixed by our patch, and `serve.sh` refuses gRPC mode |
 | GHSA-q2qw-8xmh-cvvp (medium) | `/set_trace_level` does not check the admin key | 0.5.22 | fixed by our patch |
 | CVE-2026-127222, GHSA-g9rw-rvrw-h747 (high) | the LoRA tensor route does not check the admin key | 0.5.22 | not affected: LoRA is off and `serve.sh` cannot turn it on |
@@ -246,9 +247,10 @@ source review: no server was started.
 ### Score
 
 No change is proposed. For D (7), the two conditions that would lower it still do not hold: the
-unfixed issue on our request path is still low severity, and the critical `dill` call is still behind
-a flag the launcher refuses. The case for a lower score is that ten more advisories now apply to the
-pinned version and we cannot take the upstream fixes without porting the patch.
+unfixed weakness on our request path still leaves a low risk with trusted clients, and the critical
+`dill` call is still behind a flag the launcher refuses. The case for a lower score is that ten more
+advisories now apply to the pinned version and we cannot take the upstream fixes without porting the
+patch.
 
 ### Follow-up
 
