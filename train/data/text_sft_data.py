@@ -879,10 +879,9 @@ class JsonlAgenticDataset(IterableDataset):
         self.world = world
         self.seed = seed
         self.shuffle_buffer = shuffle_buffer
-        # Shared epoch counter: DataLoader re-FORKS workers each epoch, so a plain int attribute
-        # would reset to its parent value every epoch (same shuffle forever). A fork-shared
-        # mp.Value survives across the forked workers/epochs. Each __iter__ atomically takes the
-        # next value, so every (epoch, worker) gets a distinct shuffle seed.
+        # Training supplies an explicit epoch for replay. Standalone iterators
+        # still advance the shuffle across worker restarts.
+        self.epoch = None
         self._epoch = mp.Value("i", 0)
 
     def _lines(self, shard, nshard):
@@ -900,9 +899,13 @@ class JsonlAgenticDataset(IterableDataset):
         nworkers = worker.num_workers if worker else 1
         shard = self.rank * nworkers + wid
         nshard = self.world * nworkers
-        with self._epoch.get_lock():
-            nonce = self._epoch.value
-            self._epoch.value += 1
+        # Workers inherit the same epoch regardless of which starts first.
+        if self.epoch is None:
+            with self._epoch.get_lock():
+                nonce = self._epoch.value
+                self._epoch.value += 1
+        else:
+            nonce = self.epoch * nworkers + wid
         rng = random.Random(self.seed + 1000 * nonce + shard)
 
         buf = []

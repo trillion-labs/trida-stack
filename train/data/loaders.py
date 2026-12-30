@@ -26,6 +26,21 @@ def _identity(x):
     return x
 
 
+def text_batches(loader, epoch, skip):
+    """Replay the current pass through packing and collation in delivery order."""
+    if isinstance(loader, DataLoader):
+        dataset = loader.dataset
+        while hasattr(dataset, "base"):
+            dataset = dataset.base
+        if isinstance(dataset, JsonlAgenticDataset):
+            dataset.epoch = epoch
+    batches = iter(loader)
+    for _ in range(skip):
+        if next(batches, ...) is ...:
+            raise ValueError("saved text position exceeds the current data pass")
+    return batches
+
+
 def build_data_loaders(args, model):
     """Build this rank's text loader and optional running Decision iterator."""
     tokenizer = model.tokenizer
