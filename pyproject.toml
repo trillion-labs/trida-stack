@@ -118,6 +118,6 @@ omit = [
 include_namespace_packages = true
 show_missing = true
 precision = 2
-# Initial CPU baseline: approximately 22.8% of all source lines, including GPU-only code.
-# Round down to leave room for Python/platform differences without hiding large regressions.
-fail_under = 22
+# CPU baseline on 2026-12-30: 27.2% of all source lines in Linux CI (26.5% on a Mac), including GPU-only code.
+# Keep about one point of room for Python/platform differences without hiding large regressions.
+fail_under = 26

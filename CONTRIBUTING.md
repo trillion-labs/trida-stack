@@ -168,6 +168,14 @@ CI uploads the XML report as the `cpu-coverage` artifact; it includes file and l
 details for identifying gaps. Raise the minimum deliberately after adding coverage,
 rather than lowering it to silence unexpected regressions.
 
+Zoro-1's Mac code has its own environments, so the root `pytest -q` and the coverage number
+leave it out. CI runs its tests as separate jobs. If you change `inference/zoro-1/mlx/`, run them too:
+
+```bash
+(cd inference/zoro-1/mlx && uv run --with torch pytest)  # Mac or Linux; a Mac also covers the Metal kernels
+(cd inference/zoro-1/mlx/app && swift test)              # Mac only
+```
+
 - `inference/zoro-1/test_smoke.py` — offline wiring checks (mode registry, command
   construction, config keys); stdlib only.
 - `inference/zoro-1/test_jev.py` — the Jev encoder imports without torch, and the pointer
