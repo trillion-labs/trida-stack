@@ -7,16 +7,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Removed
+## [0.3.0] — 2026-12-28
 
-- `inference/zoro-1/eval_ifeval.py` and the bundled Google Research IFEval scorer (`inference/zoro-1/ifeval_lib/`),
-  with their dependencies (`absl-py`, `immutabledict`, `langdetect`, `nltk`). Run IFEval through
-  lm-evaluation-harness (see `benchmark/README.md`).
-- Development notes and one-off cluster jobs that nothing referenced: seven design notes in
-  `inference/zoro-1/vllm/docs/`, the two draft-align notes in `train/docs/`, `train/tools/draftalign/` and
-  `benchmark/serving/dflash/`. They stay in git history. The work logs, job scripts and results behind numbers the
-  docs still quote are kept.
-- `benchmark/bfcl_v4/run_eval_ext.sh`, a stale copy of `run_eval.sh`.
+Security fixes for the MLX server, Zoro-1 Chat and decision requests: please update if you use any of them.
+
+What may need a change on your side:
+
+- The MLX server needs a flag for browser UIs, other host names and local image paths (Security).
+- `serve_diffusion.sh` (vLLM) listens on this machine only, unless you set an address and a key (Changed).
+- The training/eval stack, the vLLM plugin and the MLX package need Python 3.11 or later (Changed).
+
+### Added
+
+- Zoro-1 Chat: a starter set of Korean MCP servers (Settings → Korean MCP, off until switched on) and a chart tool.
+  The spell checker and the document reader ask before every call. Records:
+  `docs/oss/intake/0023-korean-mcp-servers.md`.
+- Commenting `/take` on a `good first issue` assigns it to you (`tools/claim_issue.py`): one person per issue, one
+  such issue per person. An issue closed by the person's merged pull request counts, with or without `/take`.
+  It also works on `help wanted` issues, with no limit over time but one open issue at a time.
+- `tau2_split_score.py` also prints the task-weighted τ² score (tasks passed over all tasks) next to the official
+  plain mean of the domain scores.
+- `benchmark/agentic/`: `run_suite.sh` runs BFCL v4 non-live, Ko-AgentBench L1–L7, FunctionChat-Bench and
+  τ²-bench against one checkpoint at the setting our agentic numbers use, with each benchmark's own simulator and
+  judges through OpenRouter; `summary.py` and `tau2_split_score.py` score the output.
+- τ²-bench runner: any OpenAI-compatible user simulator (`USER_LLM_ARGS`, per domain with
+  `USER_LLM_ARGS_<domain>`), train/test splits (`TAU2_SPLIT`), task lists (`TAU2_TASK_IDS_DIR`), `AGENT_TEMP`,
+  and `TAU2_SAVE_PREFIX` so two runs sharing a checkout do not overwrite each other's simulations.
+- `inference/zoro-1/sglang/build_backend.sh` builds the SGLang diffusion backend in one step (clone at the pinned
+  commit, apply the patches, build the venv). New `self_spec_eval_fixes.patch`, applied after
+  `two_stream_diffusion.patch`: presence penalty in self-spec decoding (`presence_penalty` in the dllm config,
+  with `SGLANG_DLLM_PRESENCE_ROWS` set at serve time), and fixes for two ways servers died under long multi-turn
+  load (a KV-slot leak when a decode step held only new prompts, and an out-of-memory error when several new
+  prompts were prefilled in one step). New config `zoro1_self_spec_b15_g8_pp15.yaml` (presence penalty 1.5),
+  the agentic suite's default in self-spec.
+- τ²-bench runner: the default user simulator is now OpenRouter gpt-4.1, τ²-bench's own default (was gpt-4o-mini).
+  τ² scores depend strongly on the simulator, so they are not comparable with gpt-4o-mini runs.
+- `benchmark/agentic/run_bfcl.sh`, `run_koab.sh`, `run_functionchat.sh`, `run_tau2.sh`: one benchmark each, with
+  the suite's serving and settings.
+- τ²-bench: `register_tau2.sh` pins tau2-bench to `1901a30` (it cloned the latest commit before) and applies
+  `nl_judge.patch`, so `TAU2_NL_ASSERTIONS_LLM` can route the natural-language-assertion judge (retail; upstream
+  hard-codes OpenAI gpt-4.1). With an OpenRouter simulator, `run_eval.sh` sends it to OpenRouter gpt-4.1.
+- FunctionChat: the judge config's `base_url` is honoured, so the gpt-4.1 judge can run through OpenRouter, and
+  `FC_JUDGE_CFG` picks the config file per run. BFCL handler: `TRIDA_BFCL_SAMPLING` sampling override.
+- Experimental stock vLLM decision serving at `/v1/systemone`, with one model,
+  request-indexed hidden-state capture, shared reasoning/usage and disconnect cleanup.
+  `/v1/decide` remains a deprecated alias; existing parity and latency limits are documented.
+  The vLLM reader supports both head filenames, context validation follows the configured
+  row limit, and disconnected nonstreaming chats cancel and drain their native work.
+- Community demos for Zoro-1 (`demo/zoro-1/`), with a guide and templates for adding your own: Zoro Draw (a multiplayer
+  drawing game), second-thought (a toy self-driving car) and jev-router (routes prompts by effort and skill). Demos are
+  in the repository, not in the release archive.
+- Guides for newcomers: `FAQ.md`, `SUPPORT.md` (where to ask what) and `docs/troubleshooting.md` (error messages and
+  their fixes).
 
 ### Changed
 
@@ -78,22 +120,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `hf auth login` before downloading it: COMPLIANCE.md section 4b (now `public`, which the model-card check
   compares against the Hub), the root and Korean READMEs, `inference/zoro-1` (README, `serve.py`,
   `env.example.sh`, notebook, vLLM README and `serve_diffusion.sh`) and `demo/zoro-1/README.md`.
-- `inference/gravityocr/serve_mac.py` no longer needs the Gravity app: it runs the MLX engine copied into
-  `inference/gravityocr/mac/ocr`, in a venv `mac/setup.sh` builds. **Breaking** for the command from #86:
-  `--gravity-app` is replaced by `--engine` (a directory holding the `ocr` package; pass
-  `/Applications/Gravity.app/Contents/Resources/project` to run an installed app's own copy), the server runs on
-  `mac/.venv/bin/python` instead of Gravity's bundled Python, and the notebook's `GRAVITY_APP` setting is
-  replaced by `MAC_PYTHON`. `serve_mac.py` also gains `--revision`, sends `HF_TOKEN` (or the `hf auth login`
-  token) to the Hub only, and starts from a cached checkpoint without the network.
-- `export_kev_checkpoint.py` is renamed `export_decision_checkpoint.py`, in both places it lives
-  (`scripts/` and `train/tools/`); the arguments and output (kev's checkpoint layout) are unchanged.
-- Released checkpoints name the decision head `decision_head.pt` (Zoro-1 on the Hub ships it under that name).
-  Every reader (`serve_decide.py` / `decide_engine.py`, both export scripts, training's head init, the MLX
-  loader, download filter and converter) prefers `decision_head.pt` and falls back to `jev_head.pt`, which
-  training still writes, so existing checkpoints load unchanged. Zoro-1 Chat's *Decision head → Download*
-  fetches `decision_head.pt`. The MLX converter still writes `jev_head.safetensors`, so folders it converts
-  keep loading in older MLX builds. Older `serve_decide.py`, MLX builds and Zoro-1 Chat apps do not look for
-  `decision_head.pt` and lose `/v1/systemone` on the renamed Zoro-1; update them.
 - MLX package (`inference/zoro-1/mlx`): requires Python 3.11 or later (was 3.10; `uv sync` already used
   3.12). Pillow 13 and filelock 4.1.1+, which fix the advisories under Security, dropped 3.10.
 - CI: `supply-chain.yml` runs the release's advisory gate (syft + grype over the tracked tree, every
@@ -102,48 +128,107 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   has an exception (exceptions match by advisory id or alias). `check_advisories.py` also counts matches a
   `.grype.yaml` told grype to ignore: suppressions belong in `exceptions.md`. Cutting a release
   (GOVERNANCE.md) now needs Supply chain green, from a run that day.
-- MLX server: `tool_choice: "none"` now keeps the tool schemas in the prompt and bans `<tool_call>`
-  (before, the tools were dropped from the prompt), so clients sending it (evals, Hermes) get a different
-  prompt than earlier baselines.
 - Decision servers: deprecated `POST /v1/decide` responses now also include `usage` (`input_tokens`, `output_tokens`).
+- Decision servers: a request with a singular `image` is refused with 422 and pointed to `images`. It was ignored, so
+  the answer came from the text alone.
+- MLX server: a decision request to a checkpoint without a decision head returns 503 (was 400), and a bad option in a
+  streamed request is refused before the stream starts instead of inside it.
+- MLX: `decision_head.*` is preferred over `jev_head.*` whatever the file type, as `MODEL_CONTRACT.md` says. An old
+  `jev_head.safetensors` used to win over a newer `decision_head.pt`.
+- Exporting a decision checkpoint requires text weights that are all bf16 or all fp32, and refuses anything else before
+  writing. The export recorded the type of the first tensor only.
+- Licensing: the lines we add in our patches to the HybridDiffusion kernels are Apache-2.0. The patched kernels stay
+  PolyForm Noncommercial, so two-stream training and diffusion serving are still noncommercial-only (`COMPLIANCE.md`).
+- `inference/zoro-1/serve.py --mode decide` stops with an error for options it can't use (`--tp`, `--dtype`,
+  `--max-running`, `--cuda-graph-bs`, `--config`, `--reasoning-parser`). They were ignored without a message.
+
+### Deprecated
+
+- Still here in this release: `POST /v1/decide`, and the old training imports (`train.jev`, `train.hf_block_diffusion*`),
+  which earlier notes said would be gone by now. They will be removed in a later release, so please move to
+  `/v1/systemone` and the new import paths.
+
+### Removed
+
+- `inference/zoro-1/eval_ifeval.py` and the bundled Google Research IFEval scorer (`inference/zoro-1/ifeval_lib/`),
+  with their dependencies (`absl-py`, `immutabledict`, `langdetect`, `nltk`). Run IFEval through
+  lm-evaluation-harness (see `benchmark/README.md`).
+- Development notes and one-off cluster jobs that nothing referenced: seven design notes in
+  `inference/zoro-1/vllm/docs/`, the two draft-align notes in `train/docs/`, `train/tools/draftalign/` and
+  `benchmark/serving/dflash/`. They stay in git history. The work logs, job scripts and results behind numbers the
+  docs still quote are kept.
+- `benchmark/bfcl_v4/run_eval_ext.sh`, a stale copy of `run_eval.sh`.
+
+### Fixed
+
+- Training no longer destroys the model on one NaN or infinite gradient: that update is skipped and logged, and ten in
+  a row stop the run before another checkpoint is saved.
+- The README's training command now includes the required `--dataset`.
+- `inference/zoro-1/eval.py`: `mmlu_extract` no longer reads the first letter of a word, or the article "a", as the
+  choice ("The answer is clearly (D)" gave C, now D). MMLU-Pro accuracy from `eval.py` can differ slightly from
+  earlier runs, up or down.
+- `inference/zoro-1/eval.py`: `gsm8k_extract` reads "$18.00" as 18 (was 00, or 18.00 inside `\boxed{}`) and
+  "5 apples, yes" as 5 (was empty). These replies were marked wrong, so GSM8K accuracy from `eval.py` can differ
+  slightly from earlier runs.
+- `benchmark/gravityocr/score.py`: a Markdown table row of `-` cells (no value) is kept as data instead of being
+  dropped as a separator. Predictions that are HTML tables, which GravityOCR writes, score as before.
+- Resuming a run no longer fails when some parameters never received a gradient, for example with `--decision_only`.
+  They start with fresh optimizer state, and the log names them.
+- Training stops with a clear error when a rank gets no usable batch in a full pass over the data. It used to loop
+  forever.
+- Single-turn training keeps Qwen3.5 answers that have no reasoning. They were dropped.
+- Decision servers: numbers that are infinite, not a number or extremely large are refused with a clear error instead
+  of failing with a 500.
+- Decision servers: tool use with OpenAI clients works past the first step, and `developer` messages and later system
+  messages are accepted. These requests failed with a 500. Invalid tool arguments, messages the template rejects, and a
+  prompt or `max_tokens` that does not fit the context length now get a 400, before a stream starts.
+- MLX server and Zoro-1 Chat: a `write_file` call cut off by the token limit no longer empties the file. The server drops
+  the unfinished call, keeps complete ones, and reports `finish_reason: "length"` whenever the limit cut the reply. The
+  app refuses `write_file` without `content`.
+- MLX agent: the calculator refuses powers too large to work out, which could hang it.
+- MLX data tools: mining decision logs skips broken records instead of stopping, and reads `/v1/systemone` requests
+  correctly. The user simulator reads the first complete JSON object in a reply.
+- `benchmark/gravityocr/score.py`: empty cells at the edge of a Markdown table row are kept, so columns stay aligned.
+- GravityOCR: `setup.sh` and `verify_fetch.sh` work without GNU `install -D`.
+- `tools/check_advisories.py` handles empty lists and YAML timestamps in a report, and fails when a grype report has no
+  `matches` list.
+- `run_eval.sh` for FunctionChat, Ko-AgentBench and τ²-bench runs without `SCRATCH` set and uses the home folder, as the
+  setup scripts do.
+- `benchmark/serving/serve_qwen3_ar_openai.py` starts again. It imported a file that isn't in this repository.
+- Docs: decisions do work on MLX, the MLX server's default context length is 65,536, and the training notebook names the
+  right requirements file. The install steps now include `flash-linear-attention`, which Qwen3.5 training needs.
+
+### Security
+
+- MLX server: web pages can no longer call it. It sent `Access-Control-Allow-Origin: *`, so any site open in the
+  user's browser could use the model and read the replies. Requests with an `Origin` are refused unless
+  `--allow-origin` names it, and on a loopback address the `Host` must be local too. **Breaking:** a browser UI needs
+  `--allow-origin <its origin>`, a client that uses another host name for this machine needs `--allow-host`, and image
+  sources that are local paths need `--allow-local-images`.
+- Zoro-1 Chat: a command run in the read-only sandbox can no longer leave code that a later approved command runs, and
+  its `git` ignores the repository's `core.fsmonitor`. Auto mode now asks for risky commands however they are written
+  (`/bin/rm`, `sh -c`, `git -C . push`), and for links and redirects to the user's own network.
+- Decisions with reasoning: control tokens (`<|im_end|>`) in a request's state or questions are neutralised, as they
+  already were without reasoning. Such text could add a system message of its own.
+- `filelock` 4.3.0 everywhere: 17 advisories published 2026-12-04 (GHSA-v72p-9mx4-gh3c and others) affect
+  every earlier version, and failed the weekly advisory scan on main. The root `requirements.txt` floor and
+  `requirements-lock.txt`, and the GravityOCR server lock (`inference/gravityocr/sglang`, regenerated with
+  `--exclude-newer-package filelock=…` so only filelock moves past its resolution date); #125 moved
+  `inference/zoro-1` and the vLLM decide lock.
+- MLX `uv.lock` (`inference/zoro-1/mlx`): Pillow 13.0.0 (was 12.3.0, 42 advisories), filelock 4.3.0 (was
+  4.0.6, 14, plus the 17 above) and certifi 2026.10.23 (v0.2.0 had 2026.7.22; GHSA-6q48-6c7w-9gw2 is fixed in 2026.10.18). These failed the v0.2.0 release
+  SBOM gate, so v0.2.0 shipped without its SBOM, checksums or attestation. All three are
+  floored in `pyproject.toml` (filelock and certifi as uv constraints, since they are transitive) and in
+  `requirements.txt`.
+- GravityOCR: `serve.sh` refuses a `TMPDIR` that another local user could change, and `setup.sh` checks the SGLang
+  checkout without running commands from its git settings.
+- Every `torch.load` of a decision head passes `weights_only=True`. The pinned torch already did this by default.
+
+## [0.2.0] — 2026-11-16
+
+GravityOCR serving with self-speculative decoding, the System One decision API, and Zoro-1 Chat for the Mac.
 
 ### Added
-
-- Zoro-1 Chat: a starter set of Korean MCP servers (Settings → Korean MCP, off until switched on) and a chart tool.
-  The spell checker and the document reader ask before every call. Records:
-  `docs/oss/intake/0023-korean-mcp-servers.md`.
-- Commenting `/take` on a `good first issue` assigns it to you (`tools/claim_issue.py`): one person per issue, one
-  such issue per person. An issue closed by the person's merged pull request counts, with or without `/take`.
-  It also works on `help wanted` issues, with no limit over time but one open issue at a time.
-- `tau2_split_score.py` also prints the task-weighted τ² score (tasks passed over all tasks) next to the official
-  plain mean of the domain scores.
-- `benchmark/agentic/`: `run_suite.sh` runs BFCL v4 non-live, Ko-AgentBench L1–L7, FunctionChat-Bench and
-  τ²-bench against one checkpoint at the setting our agentic numbers use, with each benchmark's own simulator and
-  judges through OpenRouter; `summary.py` and `tau2_split_score.py` score the output.
-- τ²-bench runner: any OpenAI-compatible user simulator (`USER_LLM_ARGS`, per domain with
-  `USER_LLM_ARGS_<domain>`), train/test splits (`TAU2_SPLIT`), task lists (`TAU2_TASK_IDS_DIR`), `AGENT_TEMP`,
-  and `TAU2_SAVE_PREFIX` so two runs sharing a checkout do not overwrite each other's simulations.
-- `inference/zoro-1/sglang/build_backend.sh` builds the SGLang diffusion backend in one step (clone at the pinned
-  commit, apply the patches, build the venv). New `self_spec_eval_fixes.patch`, applied after
-  `two_stream_diffusion.patch`: presence penalty in self-spec decoding (`presence_penalty` in the dllm config,
-  with `SGLANG_DLLM_PRESENCE_ROWS` set at serve time), and fixes for two ways servers died under long multi-turn
-  load (a KV-slot leak when a decode step held only new prompts, and an out-of-memory error when several new
-  prompts were prefilled in one step). New config `zoro1_self_spec_b15_g8_pp15.yaml` (presence penalty 1.5),
-  the agentic suite's default in self-spec.
-- τ²-bench runner: the default user simulator is now OpenRouter gpt-4.1, τ²-bench's own default (was gpt-4o-mini).
-  τ² scores depend strongly on the simulator, so they are not comparable with gpt-4o-mini runs.
-- `benchmark/agentic/run_bfcl.sh`, `run_koab.sh`, `run_functionchat.sh`, `run_tau2.sh`: one benchmark each, with
-  the suite's serving and settings.
-- τ²-bench: `register_tau2.sh` pins tau2-bench to `1901a30` (it cloned the latest commit before) and applies
-  `nl_judge.patch`, so `TAU2_NL_ASSERTIONS_LLM` can route the natural-language-assertion judge (retail; upstream
-  hard-codes OpenAI gpt-4.1). With an OpenRouter simulator, `run_eval.sh` sends it to OpenRouter gpt-4.1.
-- FunctionChat: the judge config's `base_url` is honoured, so the gpt-4.1 judge can run through OpenRouter, and
-  `FC_JUDGE_CFG` picks the config file per run. BFCL handler: `TRIDA_BFCL_SAMPLING` sampling override.
-- Experimental stock vLLM decision serving at `/v1/systemone`, with one model,
-  request-indexed hidden-state capture, shared reasoning/usage and disconnect cleanup.
-  `/v1/decide` remains a deprecated alias; existing parity and latency limits are documented.
-  The vLLM reader supports both head filenames, context validation follows the configured
-  row limit, and disconnected nonstreaming chats cancel and drain their native work.
 
 - `inference/gravityocr/mac/`: the Gravity app's MLX engine (0.3.4), copied unchanged into `mac/ocr` with
   `VENDORED.sha256` (checked by a test), contributed by Trillion Labs under Apache-2.0, and a hashed
@@ -157,7 +242,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   licence and run only locally behind `--allow-unverified-datasets` (maintainer exception,
   [intake 0011](docs/oss/intake/0011-workflowevals.md)); no dataset content is committed. CI runs the
   adapter and setup tests offline with a read-only token.
-
 - `POST /v1/systemone` on the SGLang decision server (`serve_decide.py`) and the MLX server: typed
   decisions in TypeSafe's System One API 0.2.0 shape (`{"state", "model", "questions"}` ->
   `{"model", "answers", "usage"}`, score `legend` as `{"0": level, ...}`, 422 validation errors), so
@@ -259,7 +343,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every file's opening lines with per-batch choice questions, plus keyword search's top 10.
 - Shared SGLang/MLX decision requests and answer formatting, torch-free pointer-head
   conversion to safetensors, bounded state reuse, and parity/HTTP regression tests (#61).
-
 - Typed decisions in the MLX server (`POST /v1/decide`): Zoro-1's pointer head answers choice / yes-no /
   score questions over a state (one shared state prefill, a branch per question), and below a confidence
   threshold the model reasons once (self-spec) and decides again. The server also gained a `<tool_call>`
@@ -277,7 +360,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `trida-mlx-datamine` (the app's chats and request logs → scrubbed candidate training data: preference
   pairs, feedback, tool use, decisions, failures, trajectories) and `trida-mlx-simuser` (an LLM plays the
   user of the app to collect more trajectories, through a local, token-protected automation API).
-
 - `README.ko.md`: a Korean README, linked from the English one (#57).
 - README: a Models table with Hugging Face links for Zoro-1 and Zoro (formerly Trida2.0-4B), and
   sections on typed-decision joint training, image training, `--mode decide` serving, the backends
@@ -298,14 +380,71 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `kev.benchmark` / `kev.serve`.
 - `--fp32_master` (fp32 weights and AdamW state over bf16 compute; needed at small
   LRs) and `--adam_beta2`.
-
-### Deprecated
-
-- `POST /v1/decide` (the `{"request": {...}}` envelope) on both decision servers: it still answers, with a
-  `Deprecation` header and a `Link` to `/v1/systemone`, and will be removed in the next release.
+- `inference/serve_decide.py`, `decide_engine.py`, `decide_request.py` — a decision
+  server for checkpoints that carry a pointer head (`jev_head.pt`): typed decisions
+  (`/v1/decide`: yes/no, choice, score, with probabilities), reason-then-decide (the
+  model writes its reasoning, then decides with it in the state) and OpenAI-compatible
+  chat with tool calls, all from one in-process engine and one copy of the weights. It
+  runs on stock SGLang ≥ 0.5.22 (Apache-2.0) with causal decoding; the two-stream
+  decode modes stay with `serve.py`. Each question becomes K+1 prefix prompts whose
+  last hidden states feed the head, so the prefix cache shares the work. The request
+  format follows kev's (Apache-2.0, credited in `NOTICE`). CPU tests in
+  `test_decide_cpu.py`. `serve.py --mode decide` launches it (under `$DECIDE_PYTHON`).
+  Chat streams (server-sent events, reasoning before content), reports `usage` and
+  serves `/v1/models`, so `chat.py` and `eval.py` run against it unchanged. The HTTP
+  server runs on the engine's event loop, so concurrent decisions and chat batch
+  together.
+- `inference/jev.py` — the Jev request encoding a Trida checkpoint's typed-decision
+  head reads (`materialize`, `encode_rows`, including `image_tokens`), and
+  `inference/jev_head.py`, the `PointerHead` that `jev_head.pt` loads into. The
+  encoder is the training stack's, copied unchanged and kept torch-free, so a
+  serving process or demo builds the same rows as the training encoder.
+  `inference/test_jev_golden.py` checks the rows against golden fixtures from the
+  training encoder (provenance in `inference/fixtures/jev_golden/PROVENANCE.md`).
+  Derived from kev (Apache-2.0); attributed in `NOTICE` and `COMPLIANCE.md` §1.
+- `scripts/export_decision_checkpoint.py` — exports a checkpoint to kev's layout. The
+  Trida2.1-4B model card points here for scoring and serving with kev's tools.
+- `inference/mlx/`: on-device (Apple Silicon, MLX) serving of Trida2.0-4B with lossless
+  self-speculative decoding (`bd_bidir_shift` b7/g4 semantics), an OpenAI-compatible server with
+  tool calls and a prompt cache, a minimal agent loop, MLX quantization, and offline tests.
+- `inference/mlx/`: image input for vision-language checkpoints (Trida-2.0-4B-1006): Qwen3.5 vision
+  encoder + projector, HF-identical preprocessing, multimodal RoPE, image-aware prompt cache,
+  OpenAI `image_url` parts in the server.
+- `metrics/` and `docs/metrics/reviews/` — the response metrics are now collected in
+  the repository on a weekly snapshot, with a written review per period recording what
+  was measured, what it showed and what was decided. The external series is `no_data`
+  because there are no outside contributors yet; a separate internal series measures
+  maintainer response time so a period with no external items still produces a number
+  rather than a row of nulls. The internal series carries a count, never a rate.
+- `docs/oss/` — project evaluation records: the licence policy (allowed /
+  conditional / prohibited), a five-criteria selection scorecard, an intake register,
+  and the evaluation record behind each of the eight components already adopted.
+  The records postdate the decisions they describe and say so.
+- `GOVERNANCE.md` — roles, how a decision is made, where decisions are recorded,
+  the release procedure, and how maintainers join or step down. States plainly that
+  `require_code_owner_review` is not yet enabled, so CODEOWNERS is advisory today.
 
 ### Changed
 
+- `inference/gravityocr/serve_mac.py` no longer needs the Gravity app: it runs the MLX engine copied into
+  `inference/gravityocr/mac/ocr`, in a venv `mac/setup.sh` builds. **Breaking** for the command from #86:
+  `--gravity-app` is replaced by `--engine` (a directory holding the `ocr` package; pass
+  `/Applications/Gravity.app/Contents/Resources/project` to run an installed app's own copy), the server runs on
+  `mac/.venv/bin/python` instead of Gravity's bundled Python, and the notebook's `GRAVITY_APP` setting is
+  replaced by `MAC_PYTHON`. `serve_mac.py` also gains `--revision`, sends `HF_TOKEN` (or the `hf auth login`
+  token) to the Hub only, and starts from a cached checkpoint without the network.
+- `export_kev_checkpoint.py` is renamed `export_decision_checkpoint.py`, in both places it lives
+  (`scripts/` and `train/tools/`); the arguments and output (kev's checkpoint layout) are unchanged.
+- Released checkpoints name the decision head `decision_head.pt` (Zoro-1 on the Hub ships it under that name).
+  Every reader (`serve_decide.py` / `decide_engine.py`, both export scripts, training's head init, the MLX
+  loader, download filter and converter) prefers `decision_head.pt` and falls back to `jev_head.pt`, which
+  training still writes, so existing checkpoints load unchanged. Zoro-1 Chat's *Decision head → Download*
+  fetches `decision_head.pt`. The MLX converter still writes `jev_head.safetensors`, so folders it converts
+  keep loading in older MLX builds. Older `serve_decide.py`, MLX builds and Zoro-1 Chat apps do not look for
+  `decision_head.pt` and lose `/v1/systemone` on the renamed Zoro-1; update them.
+- MLX server: `tool_choice: "none"` now keeps the tool schemas in the prompt and bans `<tool_call>`
+  (before, the tools were dropped from the prompt), so clients sending it (evals, Hermes) get a different
+  prompt than earlier baselines.
 - Zoro-1 Chat: agent mode is always on, and its toolbar toggle, setting and `/agent` command are gone.
   With it off, the model still wrote tool calls as text that nothing could run; tool routing already
   keeps tools out of replies that don't need them.
@@ -327,12 +466,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `--mode decide` defaults to the same checkpoint, since Zoro-1 carries `jev_head.pt`
   - `inference/` is no longer a Python package (`pyproject.toml` packages `train` only); the scripts
     keep their sibling imports, and paths across docs, CI and tooling point at `inference/zoro-1/`
-
 - Training orchestration is split into model construction, distributed setup/sharding,
   data loaders, optimizer and checkpointing modules. Training-loop functions stay
   above `main()` in `train/train.py`; `main()` shows the stages directly. Model implementations live in `train/models/`;
   existing model import paths remain available.
-
 - **Breaking:** typed-decision training now uses only `--decision_*` CLI flags,
   Python model arguments, and metrics. W&B config keys use `decision_*` too;
   update external job scripts, sweeps, and dashboard filters that use `jev_*`.
@@ -340,23 +477,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `train/models/decision.py`. Only the real pre-refactor imports (`train.jev` and
   `train.hf_block_diffusion*`) remain as shims until **0.2.0**. Checkpoint names,
   `jev_head.*` parameter keys and optimizer group order are unchanged.
-
 - Vulnerability reports have a second private channel: GitHub private vulnerability
   reporting is enabled, so the Security tab's **Report a vulnerability** button now
   works, and `SECURITY.md` names it beside the role-alias email. `community-check`
   fails if that route disappears from the document, which is what kept the address
   check honest.
-
 - The handle checker reads every file that names people, not only `CODEOWNERS`.
   `hongjoonahn-tri` was fixed in `CODEOWNERS` two weeks ago and survived in
   `GOVERNANCE.md` -- the document that says who is responsible -- as a link that 404s,
   because the check added at the time read one file. It now covers `GOVERNANCE.md` and
   `docs/community/README.md`, and a failure names which file to edit.
-
 - `--model_id` now defaults to `Qwen/Qwen3.5-4B` (was `Qwen/Qwen3-4B`).
 - Assistant turns without reasoning now train with their empty
   `<think>\n\n</think>` block. They were previously left unsupervised.
-
 - `--pack --multiturn` now packs conversations with buffered first-fit
   (`PackedMultiTurnRowDataset`). A conversation that doesn't fit the current row
   waits for a later one instead of being dropped; only conversations longer than
@@ -365,30 +498,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   enforces its two preconditions instead of failing silently: a conversation that does
   not fit a row alone, and a `buffer_size` below one, each raise instead of yielding an
   oversized row or dropping the whole stream.
-
 - All four scheduled workflows moved off the hour and into the UTC evening, and
   their weekday fields shifted a day to compensate: 21:00 UTC is already the next
   day in Seoul, so `* * 1-5` would have run Tuesday through Saturday. Measured
   lateness was 38-40 minutes every weekday on `0 0` and 13-24 on `0 3`. The
   snapshot now runs last, so it sees that morning's results rather than last
   week's.
+- `--model_id` now defaults to `Qwen/Qwen3.5-4B` (was `Qwen/Qwen3-4B`).
+- Assistant turns without reasoning now train with their empty
+  `<think>\n\n</think>` block. They were previously left unsupervised.
+- `--pack --multiturn` now packs conversations with buffered first-fit
+  (`PackedMultiTurnRowDataset`). A conversation that doesn't fit the current row
+  waits for a later one instead of being dropped; only conversations longer than
+  `--max_length` are skipped. `--micro_batch_size` is again the number of rows per
+  forward. **Removed:** `--pack_examples` and `--max_packed_rows`.
+- The metrics workflow opens a pull request instead of pushing to the default
+  branch. Two reasons, and the second one is that the old version could not have
+  worked: the ruleset on main requires a pull request and only an organization
+  admin bypasses it, so a direct push from `github-actions[bot]` is rejected. The
+  first is that a weekly bot commit does not justify standing write access to main.
+  The PR body also asks for the period review to be added before merging.
+- The four community duty roles are assigned across all three maintainers, each
+  with a backup who is not the person holding it. Moderator and security contact
+  are deliberately different people: of the four, that is the pair whose overlap
+  carries the sharpest conflict, since a report about the security contact would
+  otherwise be received by its subject. This closes launch-hold condition H3 and
+  makes the conduct recusal in `GOVERNANCE.md` executable -- whoever a report is
+  about, someone is left to handle it.
+- `docs/community/README.md`: the pre-launch checklist names the three participant
+  types and where each one's question is meant to end up, which was the last item on
+  it that nobody could close by writing something down. Its metrics line also said
+  the numbers are not kept in this repository, which stopped being true when the
+  weekly snapshots landed.
+- Conduct reports go to `admin@trillionlabs.co` (was `conduct@`). Both reporting
+  addresses are role aliases rather than an individual, so neither depends on one
+  person reading their mail. `CODE_OF_CONDUCT.md` now also states that a report about
+  a maintainer should be sent anyway, because the recusal that makes that safe is
+  written into `GOVERNANCE.md`.
+
+### Deprecated
+
+- `POST /v1/decide` (the `{"request": {...}}` envelope) on both decision servers: it still answers, with a
+  `Deprecation` header and a `Link` to `/v1/systemone`, and will be removed in the next release.
 
 ### Removed
 
 - `serve.py --mode diffusion` (Zoro-1 does not support pure diffusion decoding) and the third-party
   `sdar`, `llada2-0`, `llada2-1-speed` and `llada2-1-quality` modes with their configs.
+- `docs/community/LAUNCH_PLAN.md`. It was an internal execution plan — phase tables
+  with owners, acceptance criteria, a rollback plan, and a readiness checklist whose
+  rows still read ❌ — published where only rules and expectations belong. It had also
+  started to rot: three references to a file that is not in this repository, and two
+  claims that stopped being true this week. A public document that is wrong is worse
+  than no public document. The rules it referenced stay in `docs/community/`.
 
 ### Fixed
 
-- Training no longer destroys the model on one NaN or infinite gradient: that update is skipped and logged, and ten in
-  a row stop the run before another checkpoint is saved.
-- The README's training command now includes the required `--dataset`.
-- `inference/zoro-1/eval.py`: `mmlu_extract` no longer reads the first letter of a word, or the article "a", as the
-  choice ("The answer is clearly (D)" gave C, now D). MMLU-Pro accuracy from `eval.py` can differ slightly from
-  earlier runs, up or down.
-- `inference/zoro-1/eval.py`: `gsm8k_extract` reads "$18.00" as 18 (was 00, or 18.00 inside `\boxed{}`) and
-  "5 apples, yes" as 5 (was empty). These replies were marked wrong, so GSM8K accuracy from `eval.py` can differ
-  slightly from earlier runs.
 - Zoro-1 Chat:
   - **Prompt cache across messages:** the tool router's empty reply placeholder was sent as an empty
     assistant turn, so each new message re-read the whole chat (about 80 s at 42k tokens).
@@ -402,8 +567,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     into `|` until the loop guard, the step is retried once with the gate relaxed. Saving to the knowledge
     graph now routes to the memory tools.
 - `inference/zoro-1/mlx`: tool calls written without the `<tool_call>` wrapper (bare `<function=…>` blocks after a first wrapped call) are now parsed instead of dropped. A stray `</tool_call>` no longer shows up in the reply.
-- `benchmark/gravityocr/score.py`: a Markdown table row of `-` cells (no value) is kept as data instead of being
-  dropped as a separator. Predictions that are HTML tables, which GravityOCR writes, score as before.
 - Metrics snapshots are labelled with the ISO week in KST. The weekly run moved to Monday 07:17 KST
   (#54), which is still Sunday in UTC, so labelling by the UTC date named the first post-change run
   2026-W44 again and its PR (#71) would have overwritten the reviewed W44 snapshot. Every existing
@@ -415,156 +578,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   while passing locally against a user token. Snapshots also record distinct author
   counts, which is what made the bug legible -- 32 external items from 1 author.
   `tools/check_first_party.py` fails CI when a listed login stops resolving.
-
-### Security
-
-- MLX server: web pages can no longer call it. It sent `Access-Control-Allow-Origin: *`, so any site open in the
-  user's browser could use the model and read the replies. Requests with an `Origin` are refused unless
-  `--allow-origin` names it, and on a loopback address the `Host` must be local too. **Breaking:** a browser UI needs
-  `--allow-origin <its origin>`, a client that uses another
-  host name for this machine needs `--allow-host`, and image sources that are local paths need `--allow-local-images`.
-- Zoro-1 Chat: a command run in the read-only sandbox can no longer leave code that a later approved command runs, and
-  its `git` ignores the repository's `core.fsmonitor`. Auto mode now asks for risky commands however they are written
-  (`/bin/rm`, `sh -c`, `git -C . push`), and for links and redirects to the user's own network.
-- Decisions with reasoning: control tokens (`<|im_end|>`) in a request's state or questions are neutralised, as they
-  already were without reasoning. Such text could add a system message of its own.
-- `filelock` 4.3.0 everywhere: 17 advisories published 2026-12-04 (GHSA-v72p-9mx4-gh3c and others) affect
-  every earlier version, and failed the weekly advisory scan on main. The root `requirements.txt` floor and
-  `requirements-lock.txt`, and the GravityOCR server lock (`inference/gravityocr/sglang`, regenerated with
-  `--exclude-newer-package filelock=…` so only filelock moves past its resolution date); #125 moved
-  `inference/zoro-1` and the vLLM decide lock.
-
-- MLX `uv.lock` (`inference/zoro-1/mlx`): Pillow 13.0.0 (was 12.3.0, 42 advisories), filelock 4.3.0 (was
-  4.0.6, 14, plus the 17 above) and certifi 2026.10.23 (v0.2.0 had 2026.7.22; GHSA-6q48-6c7w-9gw2 is fixed in 2026.10.18). These failed the v0.2.0 release
-  SBOM gate, so v0.2.0 shipped without its SBOM, checksums or attestation; v0.2.1 follows. All three are
-  floored in `pyproject.toml` (filelock and certifi as uv constraints, since they are transitive) and in
-  `requirements.txt`.
-
-- Decision requests never name files. `decide_request.parse` (both copies, SGLang and MLX) takes an image only
-  in memory: a PIL image, base64 or a data URL. Reading a file moved to `decide_request.open_image(path)`,
-  which Python callers call themselves, and the `allow_paths` flag every HTTP entry point had to remember to
-  turn off is gone. Before, `/v1/decide` was safe only because both servers passed `allow_paths=False`
-  (CodeQL: uncontrolled data used in a path expression).
-
-- `filelock` floored at `>=4.2.1` and both lock files moved off 4.1.0. Six
-  advisories, the worst GHSA-v4x8-3wr5-3wq8 (HIGH). It is transitive, so the floor
-  goes in `requirements.txt` as well as the lock: regenerating the lock otherwise
-  drops straight back to a vulnerable resolution.
-
-- Every GitHub Action is pinned to a commit SHA instead of a moving tag, and
-  `tools/check_action_pins.py` fails CI if one comes back as a tag. The repository
-  pins third-party kernels to a commit and fails on drift; the workflows that
-  generate the SBOM and sign its attestation were running from tags upstream can
-  move. `ci.yml` also moves from checkout v4 to v6, which the rest already used.
-
-### Changed
-
-- `--model_id` now defaults to `Qwen/Qwen3.5-4B` (was `Qwen/Qwen3-4B`).
-- Assistant turns without reasoning now train with their empty
-  `<think>\n\n</think>` block. They were previously left unsupervised.
-- `--pack --multiturn` now packs conversations with buffered first-fit
-  (`PackedMultiTurnRowDataset`). A conversation that doesn't fit the current row
-  waits for a later one instead of being dropped; only conversations longer than
-  `--max_length` are skipped. `--micro_batch_size` is again the number of rows per
-  forward. **Removed:** `--pack_examples` and `--max_packed_rows`.
-
-- The metrics workflow opens a pull request instead of pushing to the default
-  branch. Two reasons, and the second one is that the old version could not have
-  worked: the ruleset on main requires a pull request and only an organization
-  admin bypasses it, so a direct push from `github-actions[bot]` is rejected. The
-  first is that a weekly bot commit does not justify standing write access to main.
-  The PR body also asks for the period review to be added before merging.
-
-- The four community duty roles are assigned across all three maintainers, each
-  with a backup who is not the person holding it. Moderator and security contact
-  are deliberately different people: of the four, that is the pair whose overlap
-  carries the sharpest conflict, since a report about the security contact would
-  otherwise be received by its subject. This closes launch-hold condition H3 and
-  makes the conduct recusal in `GOVERNANCE.md` executable -- whoever a report is
-  about, someone is left to handle it.
-
-- `docs/community/README.md`: the pre-launch checklist names the three participant
-  types and where each one's question is meant to end up, which was the last item on
-  it that nobody could close by writing something down. Its metrics line also said
-  the numbers are not kept in this repository, which stopped being true when the
-  weekly snapshots landed.
-
-- Conduct reports go to `admin@trillionlabs.co` (was `conduct@`). Both reporting
-  addresses are role aliases rather than an individual, so neither depends on one
-  person reading their mail. `CODE_OF_CONDUCT.md` now also states that a report about
-  a maintainer should be sent anyway, because the recusal that makes that safe is
-  written into `GOVERNANCE.md`.
-
-### Added
-
-- `inference/serve_decide.py`, `decide_engine.py`, `decide_request.py` — a decision
-  server for checkpoints that carry a pointer head (`jev_head.pt`): typed decisions
-  (`/v1/decide`: yes/no, choice, score, with probabilities), reason-then-decide (the
-  model writes its reasoning, then decides with it in the state) and OpenAI-compatible
-  chat with tool calls, all from one in-process engine and one copy of the weights. It
-  runs on stock SGLang ≥ 0.5.22 (Apache-2.0) with causal decoding; the two-stream
-  decode modes stay with `serve.py`. Each question becomes K+1 prefix prompts whose
-  last hidden states feed the head, so the prefix cache shares the work. The request
-  format follows kev's (Apache-2.0, credited in `NOTICE`). CPU tests in
-  `test_decide_cpu.py`. `serve.py --mode decide` launches it (under `$DECIDE_PYTHON`).
-  Chat streams (server-sent events, reasoning before content), reports `usage` and
-  serves `/v1/models`, so `chat.py` and `eval.py` run against it unchanged. The HTTP
-  server runs on the engine's event loop, so concurrent decisions and chat batch
-  together.
-
-- `inference/jev.py` — the Jev request encoding a Trida checkpoint's typed-decision
-  head reads (`materialize`, `encode_rows`, including `image_tokens`), and
-  `inference/jev_head.py`, the `PointerHead` that `jev_head.pt` loads into. The
-  encoder is the training stack's, copied unchanged and kept torch-free, so a
-  serving process or demo builds the same rows as the training encoder.
-  `inference/test_jev_golden.py` checks the rows against golden fixtures from the
-  training encoder (provenance in `inference/fixtures/jev_golden/PROVENANCE.md`).
-  Derived from kev (Apache-2.0); attributed in `NOTICE` and `COMPLIANCE.md` §1.
-- `scripts/export_decision_checkpoint.py` — exports a checkpoint to kev's layout. The
-  Trida2.1-4B model card points here for scoring and serving with kev's tools.
-
-- `inference/mlx/`: on-device (Apple Silicon, MLX) serving of Trida2.0-4B with lossless
-  self-speculative decoding (`bd_bidir_shift` b7/g4 semantics), an OpenAI-compatible server with
-  tool calls and a prompt cache, a minimal agent loop, MLX quantization, and offline tests.
-- `inference/mlx/`: image input for vision-language checkpoints (Trida-2.0-4B-1006): Qwen3.5 vision
-  encoder + projector, HF-identical preprocessing, multimodal RoPE, image-aware prompt cache,
-  OpenAI `image_url` parts in the server.
-- `metrics/` and `docs/metrics/reviews/` — the response metrics are now collected in
-  the repository on a weekly snapshot, with a written review per period recording what
-  was measured, what it showed and what was decided. The external series is `no_data`
-  because there are no outside contributors yet; a separate internal series measures
-  maintainer response time so a period with no external items still produces a number
-  rather than a row of nulls. The internal series carries a count, never a rate.
-
-### Removed
-
-- `docs/community/LAUNCH_PLAN.md`. It was an internal execution plan — phase tables
-  with owners, acceptance criteria, a rollback plan, and a readiness checklist whose
-  rows still read ❌ — published where only rules and expectations belong. It had also
-  started to rot: three references to a file that is not in this repository, and two
-  claims that stopped being true this week. A public document that is wrong is worse
-  than no public document. The rules it referenced stay in `docs/community/`.
-
-### Added
-
-- `docs/oss/` — project evaluation records: the licence policy (allowed /
-  conditional / prohibited), a five-criteria selection scorecard, an intake register,
-  and the evaluation record behind each of the eight components already adopted.
-  The records postdate the decisions they describe and say so.
-
-- `GOVERNANCE.md` — roles, how a decision is made, where decisions are recorded,
-  the release procedure, and how maintainers join or step down. States plainly that
-  `require_code_owner_review` is not yet enabled, so CODEOWNERS is advisory today.
-
-### Fixed
-
 - SGLang backend patch: self-speculative decoding corrupted requests when a new
   request was prefilled inside a running decode batch. Their outputs drifted below
   AR quality under concurrent load. The patch also stops a radix-cache lock
   underflow (`mamba_lock_ref=0`) on the same path. `inference/sglang/README.md`
   documents the remaining memory spike when a long prompt joins a sampling batch,
   sized per prompt token.
-
 - BFCL handler (`benchmark/bfcl_v4/trida_handler.py`): every prompt silently fell
   back to the QwenFC JSON format. The handler imported `inference.bd_generate`, which
   is not in this repo, from a placeholder path. It now loads the served checkpoint's
@@ -574,6 +593,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - FunctionChat runner: it resumed from a per-model-name response and grade cache, so
   new checkpoints were partly graded with earlier models' results. Each run now starts
   clean.
+
+### Security
+
+- Decision requests never name files. `decide_request.parse` (both copies, SGLang and MLX) takes an image only
+  in memory: a PIL image, base64 or a data URL. Reading a file moved to `decide_request.open_image(path)`,
+  which Python callers call themselves, and the `allow_paths` flag every HTTP entry point had to remember to
+  turn off is gone. Before, `/v1/decide` was safe only because both servers passed `allow_paths=False`
+  (CodeQL: uncontrolled data used in a path expression).
+- `filelock` floored at `>=4.2.1` and both lock files moved off 4.1.0. Six
+  advisories, the worst GHSA-v4x8-3wr5-3wq8 (HIGH). It is transitive, so the floor
+  goes in `requirements.txt` as well as the lock: regenerating the lock otherwise
+  drops straight back to a vulnerable resolution.
+- Every GitHub Action is pinned to a commit SHA instead of a moving tag, and
+  `tools/check_action_pins.py` fails CI if one comes back as a tag. The repository
+  pins third-party kernels to a commit and fails on drift; the workflows that
+  generate the SBOM and sign its attestation were running from tags upstream can
+  move. `ci.yml` also moves from checkout v4 to v6, which the rest already used.
 
 ## [0.1.2] — 2026-10-13
 
@@ -686,7 +722,9 @@ Trillion Labs' **Trida** two-stream block-diffusion language models
   **PolyForm Noncommercial 1.0.0** — the two-stream training and diffusion-serving
   paths are **noncommercial-only**. See [`COMPLIANCE.md`](COMPLIANCE.md) §1b.
 
-[Unreleased]: https://github.com/trillion-labs/trida-stack/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/trillion-labs/trida-stack/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/trillion-labs/trida-stack/releases/tag/v0.3.0
+[0.2.0]: https://github.com/trillion-labs/trida-stack/releases/tag/v0.2.0
 [0.1.2]: https://github.com/trillion-labs/trida-stack/releases/tag/v0.1.2
 [0.1.1]: https://github.com/trillion-labs/trida-stack/releases/tag/v0.1.1
 [0.1.0]: https://github.com/trillion-labs/trida-stack/releases/tag/v0.1.0

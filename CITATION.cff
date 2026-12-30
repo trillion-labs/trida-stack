@@ -11,8 +11,8 @@ authors:
 license: Apache-2.0
 repository-code: "https://github.com/trillion-labs/trida-stack"
 url: "https://github.com/trillion-labs/trida-stack"
-version: "0.1.2"
-date-released: "2026-10-13"
+version: "0.3.0"
+date-released: "2026-12-28"
 keywords:
   - block-diffusion
   - language-model
