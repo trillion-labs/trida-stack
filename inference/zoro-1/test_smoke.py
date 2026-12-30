@@ -68,6 +68,18 @@ def test_decide_mode_launches_serve_decide():
     assert "sglang.launch_server" not in cmd and "--dllm-algorithm" not in cmd
     assert "30001" in cmd
 
+def test_build_decide_command_host_passthrough_and_python():
+    import os
+    from unittest.mock import patch
+
+    flags = ["--context-length", "4096", "--decision-max-row", "512"]
+    args = Args(mode="decide", host="127.0.0.1", passthrough=flags)
+    with patch.dict(os.environ, DECIDE_PYTHON="/custom/python"):
+        cmd = serve.build_decide_command(args)
+
+    assert cmd[0] == "/custom/python"
+    assert cmd[cmd.index("--host") + 1] == "127.0.0.1"
+    assert cmd[-len(flags):] == flags
 
 def test_decide_refuses_flags_it_would_ignore(monkeypatch, capsys):
     import pytest
