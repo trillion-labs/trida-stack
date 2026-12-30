@@ -47,3 +47,31 @@ def test_empty_edge_cells_are_kept(compact, spaced, want):
 
 def test_text_without_a_table_is_returned_unchanged():
     assert score.md_table_to_html("no table here") == "no table here"
+
+
+def test_to_md_summary():
+    summary = {
+        "protocol": "test",
+        "by_task": {
+            "text": {"n": 1, "Edit_dist": 0.25},
+            "table": {"n": 2, "TEDS": 0.5},
+            "formula": {"n": 1, "CDM": 1.0},
+        },
+        "by_source": {},
+        "by_degradation": {},
+        "by_kind": {},
+        "by_lang": {
+            "table/ko": {"n": 1, "mean": 0.25},
+            "table/en": {"n": 1, "mean": 0.75},
+        },
+    }
+    md = score.to_md(summary)
+    assert "**Overall**" not in md
+    assert "| text | 1 | Edit_dist=0.25 |" in md
+    assert "| table | 2 | TEDS=0.5 |" in md
+    assert "| formula | 1 | CDM=1.0 |" in md
+    assert "| table/ko | 1 | 0.25 |" in md
+    assert "| table/en | 1 | 0.75 |" in md
+
+    summary["Overall"] = 75.0
+    assert "**Overall** = mean(1 − text Edit_dist, table TEDS, formula CDM) × 100 = **75.0**" in score.to_md(summary)
