@@ -17,6 +17,7 @@ urllib3>=2.8.0          # was 2.7.0: GHSA-8988-9cw3-xx77 GHSA-vxq7-64xx-v4gw (HI
 filelock>=4.3.0         # was 3.29.4: GHSA-v4x8-3wr5-3wq8 (HIGH) (+8); 4.3.0: GHSA-v72p-9mx4-gh3c (+16)
 setuptools>=84.1.0      # was 82.0.1: GHSA-h35f-9h28-mq5c (PYSEC-2026-3447) GHSA-xmj3-9gf7-h52w
 datasets>=5.0.1         # was 5.0.0: GHSA-379c-qx7v-6h59
+pyarrow>=26.0.1         # was 24.0.0: GHSA-9v8h-qqgm-4m35 (CRITICAL; the Brotli decoder it bundles)
 fsspec>=2026.6.0        # was 2026.4.0: GHSA-27vj-qcqg-25rc (HIGH)
 anyio>=4.14.2           # was 4.14.1: GHSA-82r6-8w77-94w6 (CRITICAL) GHSA-3w57-8xmc-8v26 GHSA-5p39-cfhj-2xmp
 certifi>=2026.10.19     # was 2026.6.17: GHSA-6q48-6c7w-9gw2 (CRITICAL; PYSEC-2026-4320 records 2026.10.19 as the fix)

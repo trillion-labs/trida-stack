@@ -12,10 +12,11 @@
 # uv's index environment variables. The pins carry no hashes, so a source is trusted by its URL.
 # A single install across both indexes would pick torch 2.9.1+cu128 for "torch==2.9.1". This lock,
 # like the GPU-validated env it starts from (below), uses the PyPI torch 2.9.1 build. The lock itself
-# raises 11 pins above that env and takes the four PyTorch-index builds as +cu128 builds of the same
+# raises 12 pins above that env and takes the four PyTorch-index builds as +cu128 builds of the same
 # versions (that env has +cu129 ones; see the end of this header). A fresh setup.sh run with this lock
 # on H100 (2026-11-12) gave the same greedy outputs as that env on 100 OCR crops, in self-spec and
-# causal mode, and torchaudio, torchvision and torchao import.
+# causal mode, and torchaudio, torchvision and torchao import. That run had pyarrow 24.0.0; 26.0.1 has not
+# been run on a GPU.
 #
 # Why sglang==0.5.10 is listed although PyPI's sglang is never installed: the resolver needs SGLang's
 # dependency metadata (it is what pins torch 2.9.1, transformers 5.3.0 and flashinfer-python
@@ -25,12 +26,13 @@
 #
 # Named *-lock.txt rather than .lock so syft's requirements cataloger matches it.
 #
-# Generated with uv 0.11.27 (filelock bump checked with 0.13.7: same output), run in this directory:
+# Generated with uv 0.11.27 (filelock and pyarrow bumps with 0.13.7: same output otherwise), run in this directory:
 #   uv pip compile requirements.in \
 #     --override overrides.txt \
 #     -c validated-freeze.txt \
 #     --exclude-newer 2026-10-30T12:00:00Z \
 #     --exclude-newer-package filelock=2026-11-23T00:00:00Z \
+#     --exclude-newer-package pyarrow=2026-11-04T00:00:00Z \
 #     --python-version 3.12 \
 #     --python-platform x86_64-manylinux_2_28 \
 #     --extra-index-url https://download.pytorch.org/whl/cu128 \
@@ -47,7 +49,8 @@
 # from it. --exclude-newer fixes the resolution date, so the floored packages and the build backend,
 # which the freeze does not pin, resolve to the releases of that date: the command above reproduces
 # everything below this header byte for byte. Move the cutoff only on purpose, and review the pins
-# that change. filelock alone has a later cutoff, for 4.3.0 (GHSA-v72p-9mx4-gh3c and 16 more, 2026-12-04).
+# that change. Two packages have a later cutoff: filelock, for 4.3.0 (GHSA-v72p-9mx4-gh3c and 16 more,
+# 2026-12-04), and pyarrow, for 26.0.1 (GHSA-9v8h-qqgm-4m35, 2026-12-30).
 #
 # Python 3.12 (not trida's 3.10): filelock 4.3, pillow 13 and multidict 7.2 need >= 3.11.
 # Resolution needs the cu128 index (with unsafe-best-match) only for torchao, torchaudio, torchcodec
@@ -591,9 +594,9 @@ py-spy==0.4.2
     # via
     #   -c validated-freeze.txt
     #   sglang
-pyarrow==24.0.0
+pyarrow==26.0.1
     # via
-    #   -c validated-freeze.txt
+    #   -r requirements.in
     #   datasets
 pybase64==1.4.3
     # via
