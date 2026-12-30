@@ -212,7 +212,7 @@ protobuf==7.36.2
     #   wandb
 psutil==7.2.2
     # via accelerate
-pyarrow==25.0.1
+pyarrow==26.0.1
     # via datasets
 pydantic==2.14.1
     # via
