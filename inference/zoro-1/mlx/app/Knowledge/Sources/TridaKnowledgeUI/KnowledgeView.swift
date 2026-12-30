@@ -428,8 +428,7 @@ struct KnowledgeInspector: View {
             if let h = e.history, !h.isEmpty {
                 section("History") {
                     ForEach(Array(h.enumerated().reversed()), id: \.offset) { _, c in
-                        Text(c.at.formatted(date: .abbreviated, time: .shortened) + " · " + c.by + ": " + c.what
-                             + (c.from.map { " " + $0 } ?? "") + (c.to.map { " → " + $0 } ?? ""))
+                        Text(Self.historyLine(c))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -458,6 +457,14 @@ struct KnowledgeInspector: View {
     }
 
     static func day(_ d: Date) -> String { d.formatted(date: .abbreviated, time: .omitted) }
+
+    static func historyLine(_ c: KGEdge.Change) -> String {
+        let when = c.at.formatted(date: .abbreviated, time: .shortened)
+        var line = "\(when) · \(c.by): \(c.what)"
+        if let from = c.from { line += " \(from)" }
+        if let to = c.to { line += " → \(to)" }
+        return line
+    }
 
     func row(_ k: String, _ v: String) -> some View {
         GridRow {

@@ -76,11 +76,19 @@ public enum WebFetch {
         return b[0] & 0xfe == 0xfc || (b[0] == 0xfe && b[1] & 0xc0 == 0x80)                      // fc00::/7, fe80::/10
     }
 
+    // Typed, with literal addresses: spelled as untyped shifts, this list is too slow to type-check for some Xcode versions.
+    private static let privateV4: [(net: UInt32, bits: UInt32)] = [
+        (0x0000_0000, 8),   // 0.0.0.0/8
+        (0x0A00_0000, 8),   // 10.0.0.0/8
+        (0x7F00_0000, 8),   // 127.0.0.0/8
+        (0xAC10_0000, 12),  // 172.16.0.0/12
+        (0xC0A8_0000, 16),  // 192.168.0.0/16
+        (0xA9FE_0000, 16),  // 169.254.0.0/16
+        (0x6440_0000, 10),  // 100.64.0.0/10
+    ]
+
     private static func isPrivate(v4 a: UInt32) -> Bool {
-        [(0, 8), (10 << 24, 8), (127 << 24, 8), (172 << 24 | 16 << 16, 12), (192 << 24 | 168 << 16, 16),
-         (169 << 24 | 254 << 16, 16), (100 << 24 | 64 << 16, 10)].contains { (net: UInt32, bits: UInt32) in
-            a >> (32 - bits) == net >> (32 - bits)
-        }
+        privateV4.contains { a >> (32 - $0.bits) == $0.net >> (32 - $0.bits) }
     }
 
     /// Whether a page may redirect there. The user (or auto mode) approved `from`: a public page must not send the

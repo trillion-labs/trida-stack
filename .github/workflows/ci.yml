@@ -111,6 +111,48 @@ jobs:
             fi
           done
 
+  mlx:
+    name: Zoro-1 MLX tests (CPU)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: inference/zoro-1/mlx
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install uv==0.13.7
+      # The package has its own lock, so it is tested on its own, not in the root `pytest -q`. On Linux the lock
+      # installs MLX's CPU build: the decoder, server and agent code runs, the Metal kernels don't.
+      # The two PyTorch parity tests skip without torch, which the lock leaves out.
+      - name: Install the locked environment and CPU torch
+        run: |
+          uv sync --frozen
+          uv pip install "$(grep -oE '^torch==[0-9.]+' ../../../requirements.txt)" --index-url https://download.pytorch.org/whl/cpu
+      - name: Run the tests (tiny random models, no download)
+        run: |
+          set -euo pipefail
+          .venv/bin/python -m pytest -q -rs --durations=5 | tee pytest.out
+          if grep -q 'SKIPPED.*torch' pytest.out; then
+            echo "::error::the PyTorch parity tests were skipped: torch is not importable"; exit 1
+          fi
+
+  mac-app:
+    name: Mac app tests (Swift)
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
+      # Also compiles the app itself. No model, no Python environment, no third-party packages.
+      - run: swift test
+        working-directory: inference/zoro-1/mlx/app
+
   workflow-evals:
     name: WorkflowEvals adapter (Python 3.13)
     runs-on: ubuntu-latest
