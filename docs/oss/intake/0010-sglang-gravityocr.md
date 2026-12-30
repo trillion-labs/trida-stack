@@ -80,9 +80,9 @@ worker is modelled on.
 - **diskcache 5.6.3, through outlines**
   - PYSEC-2026-2447: not affected.
 
-The lock raises 11 transitive pins above the environment the patch was developed in
+The lock raises 12 transitive pins above the environment the patch was developed in
 (pillow, aiohttp, yarl, multidict, urllib3, filelock, setuptools, datasets, fsspec, anyio,
-certifi), so that only the findings above remain.
+certifi, and pyarrow since 2026-12-30), so that only the findings above remain.
 
 ## Decision
 

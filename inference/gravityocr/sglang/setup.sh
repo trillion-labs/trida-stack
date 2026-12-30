@@ -36,9 +36,10 @@
 #   SKIP_PREFLIGHT=1  skip the nvcc check, e.g. to build the env on a machine without the toolkit.
 #
 # The patch and serve.sh were validated on x86_64 Linux, H100 (sm_90), NVIDIA driver 570 (CUDA 12.8),
-# in the environment frozen in the GravityOCR repository. requirements-lock.txt raises 11 transitive
-# pins above that freeze for security fixes. A fresh run of this script with it (2026-11-12) gave the
-# same greedy outputs as that freeze on 100 OCR crops, in self-spec and causal mode.
+# in the environment frozen in the GravityOCR repository. requirements-lock.txt raises 12 transitive
+# pins above that freeze for security fixes. A fresh run of this script (2026-11-12, when the
+# lock still had pyarrow 24.0.0) gave the same greedy outputs as that freeze on 100 OCR crops, in
+# self-spec and causal mode.
 # The lock was generated with uv 0.11.27.
 set -euo pipefail
 # Never put the current directory on sys.path: run from inference/gravityocr/, `python -` would find the
