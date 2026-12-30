@@ -62,7 +62,7 @@ def test_training_accumulates_one_usable_batch_per_pass(monkeypatch):
     trainer.run_training(args, 'cpu', model, TrainingLoaders([None, batch, None], None), optim)
 
     assert [enabled for event, enabled in model.events if event == 'sync'] == [False, True]
-    save.assert_called_once_with(model, optim, 1, args)
+    save.assert_called_once_with(model, optim, 1, args, (1, 2))
 
 
 @pytest.mark.parametrize('mode', ['text', 'mixed', 'decision'])
@@ -94,7 +94,7 @@ def test_training_updates_sync_resume_and_checkpoint_boundaries(monkeypatch, mod
     decision = itertools.repeat({'questions': [{'variant': 0}]}) if mode != 'text' else None
     saved, logs = [], []
 
-    def save(model, optimizer, step, args):
+    def save(model, optimizer, step, args, cursor=None):
         assert model.weight.grad is None  # saves happen after step + zero_grad
         saved.append(step)
 
@@ -186,7 +186,7 @@ def test_repeated_nonfinite_gradients_stop_training():
 def test_checkpoint_saves_weights_before_optimizer(monkeypatch):
     events = []
     monkeypatch.setattr(checkpoint, 'save_hf', lambda *a: events.append(('weights', a[-1])))
-    monkeypatch.setattr(checkpoint, 'save_train_state', lambda *a: events.append(('optimizer', a[-1])))
+    monkeypatch.setattr(checkpoint, 'save_train_state', lambda *a: events.append(('optimizer', a[4])))
     checkpoint.save_checkpoint(None, None, 12, None)
     assert events == [('weights', 'step_12'), ('optimizer', 'step_12')]
 
@@ -202,7 +202,7 @@ def partial_optimizer_checkpoint(tmp_path, monkeypatch):
     optim.step()
     optim.zero_grad()
     monkeypatch.setattr(checkpoint.dist, "barrier", lambda: None)
-    args = SimpleNamespace(save_dir=str(tmp_path), save_optim_state=True)
+    args = SimpleNamespace(save_dir=str(tmp_path), save_optim_state=True, fp32_master=False)
     checkpoint.save_train_state(model, optim, 7, args, "step_7")
     return model, optim, tmp_path / "step_7"
 
@@ -250,7 +250,7 @@ def test_resume_rejects_mismatched_optimizer_shape(partial_optimizer_checkpoint)
 def test_resume_rejects_incomplete_existing_optimizer_state(partial_optimizer_checkpoint):
     model, optim, path = partial_optimizer_checkpoint
     del optim.state[model["used"]]["exp_avg"]
-    args = SimpleNamespace(save_dir=str(path.parent), save_optim_state=True)
+    args = SimpleNamespace(save_dir=str(path.parent), save_optim_state=True, fp32_master=False)
     checkpoint.save_train_state(model, optim, 8, args, "broken")
     resumed = torch.nn.ParameterDict({
         name: torch.nn.Parameter(param.detach().clone()) for name, param in model.items()
@@ -587,3 +587,69 @@ def test_build_model_rejects_mismatched_decision_head_dim(monkeypatch, tmp_path)
     monkeypatch.setattr(build, "is_hybrid_model_id", Mock(return_value=True))
     with pytest.raises(ValueError, match="head_dim"):
         build.build_model(args)
+
+
+def _collate_records(records):
+    ids = torch.tensor([record["messages"] for record in records])
+    if 0 in ids:
+        return None
+    return dict(input_ids=ids, labels=ids, attention_mask=torch.ones_like(ids))
+
+
+@pytest.mark.parametrize("workers", [0, 2])
+def test_resume_text_stream(tmp_path, monkeypatch, workers):
+    from train.data.text_sft_data import JsonlAgenticDataset
+
+    path = tmp_path / "data.jsonl"
+    path.write_text("".join(json.dumps({"messages": [i]}) + "\n" for i in range(12)))
+    monkeypatch.setattr(checkpoint.dist, "barrier", lambda: None)
+    monkeypatch.setattr(checkpoint, "save_hf", lambda *args: None)
+
+    def train(steps, resume=None):
+        args = build_parser().parse_args([])
+        args.save_dir = str(tmp_path)
+        args.save_optim_state = True
+        args.resume = resume
+        args.max_steps = steps
+        args.grad_accum = 2
+        args.save_every = args.log_every = 100
+        dataset = JsonlAgenticDataset([path], shuffle_buffer=4)
+        loader = torch.utils.data.DataLoader(dataset, batch_size=2, num_workers=workers,
+                                             collate_fn=_collate_records, drop_last=True)
+        model = ToyModel()
+        optim = torch.optim.AdamW(model.parameters(), lr=args.lr)
+        seen = []
+        model.register_forward_pre_hook(lambda m, inputs: seen.append(
+            (inputs[0].tolist(), torch.rand(1).item())))
+        trainer.run_training(args, "cpu", model, TrainingLoaders(loader, None), optim)
+        return seen
+
+    torch.manual_seed(42)
+    uninterrupted = train(6)
+    torch.manual_seed(42)
+    first = train(3)
+    torch.manual_seed(123)
+    resumed = train(6, str(tmp_path / "step_3"))
+    assert first + resumed == uninterrupted
+
+
+def test_resume_fp32_master(partial_optimizer_checkpoint):
+    model, optim, path = partial_optimizer_checkpoint
+    args = SimpleNamespace(save_dir=str(path.parent), save_optim_state=True, fp32_master=True)
+    expected = model["used"].detach().clone()
+    checkpoint.save_train_state(model, optim, 8, args, "master")
+    with torch.no_grad():
+        model["used"].copy_(expected.bfloat16())
+    assert not torch.equal(model["used"], expected)
+    checkpoint.load_train_state(model, torch.optim.AdamW(model.parameters()), str(path.parent / "master"), fp32_master=True)
+    assert torch.equal(model["used"], expected)
+
+
+def test_resume_legacy_checkpoint(partial_optimizer_checkpoint, capsys):
+    model, optim, path = partial_optimizer_checkpoint
+    (path / "rank_state.pt").unlink()
+    state = {}
+    fresh = torch.optim.AdamW(model.parameters())
+    assert checkpoint.load_train_state(model, fresh, str(path), resume_state=state) == 7
+    assert not state
+    assert "restarting text stream and RNG" in capsys.readouterr().out

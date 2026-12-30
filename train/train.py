@@ -23,9 +23,9 @@ import torch
 import torch.distributed as dist
 from train.distributed import setup_distributed, shard_model, is_master, log, rank, world_size
 from train.models.build import build_model
-from train.data.loaders import build_data_loaders
+from train.data.loaders import build_data_loaders, text_batches
 from train.optimizer import build_optimizer, apply_optimizer_step
-from train.checkpoint import load_train_state, save_checkpoint
+from train.checkpoint import load_train_state, restore_rng, save_checkpoint
 
 
 def decision_micro_steps(model, decision_iter, args, dev, running):
@@ -97,7 +97,14 @@ def run_training(args, dev, model, loaders, optim):
 
     # ---- train loop ----
     # --resume: exact optimizer/step state load; else --start_step: warm-start LR/ckpt continuation
-    global_step = load_train_state(model, optim, args.resume) if args.resume else args.start_step
+    resume_state = {}
+    global_step = args.start_step
+    if args.resume:
+        global_step = load_train_state(model, optim, args.resume, resume_state=resume_state,
+                                       fp32_master=args.fp32_master)
+    epoch, consumed = resume_state.get("cursor") or (0, 0)
+    if args.decision_only and resume_state:
+        restore_rng(resume_state)
     micro = 0
     running = {"loss": 0.0, "diff": 0.0, "ar": 0.0, "ntok": 0, "seqtok": 0, "tottok": 0,
                "decision": 0.0, "decision_acc": 0.0, "decision_q": 0, "decision_rec": 0, "decision_tok": 0}
@@ -117,7 +124,14 @@ def run_training(args, dev, model, loaders, optim):
     while not done:
         # A short pass can contribute gradients without completing an optimizer step.
         micro_at_start = micro
-        for batch in loader:
+        skipped = consumed
+        batches = text_batches(loader, epoch, consumed)
+        if resume_state:
+            # Iterator creation draws a worker seed from the CPU RNG.
+            restore_rng(resume_state)
+            resume_state.clear()
+        for batch in batches:
+            consumed += 1
             if batch is None:  # collator dropped every sample in this micro-batch
                 continue
             batch = {k: v.to(dev, non_blocking=True) for k, v in batch.items()}
@@ -151,20 +165,24 @@ def run_training(args, dev, model, loaders, optim):
                 t0 = time.time()
 
             if global_step % args.save_every == 0:
-                save_checkpoint(model, optim, global_step, args)
+                save_checkpoint(model, optim, global_step, args, (epoch, consumed))
 
             if global_step >= args.max_steps:
                 done = True
                 break
 
-        if micro == micro_at_start:
+        if micro == micro_at_start and not skipped:
             raise RuntimeError(
                 f"rank {rank()} received no usable batches in a full pass over the training data. "
                 "Check for too few records per rank or worker, or all samples filtered out "
                 "(e.g. by --max_response_length)."
             )
 
-    save_checkpoint(model, optim, global_step, args)
+        if not done:
+            epoch += 1
+            consumed = 0
+
+    save_checkpoint(model, optim, global_step, args, None if args.decision_only else (epoch, consumed))
     if run is not None:
         run.finish()
 

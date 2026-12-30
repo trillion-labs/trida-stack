@@ -2,13 +2,14 @@
 
 import json
 import os
+import random
 import torch
 import torch.distributed as dist
 import torch.distributed.checkpoint as dcp
 from torch.distributed.checkpoint.state_dict import (
-    StateDictOptions, get_model_state_dict, get_optimizer_state_dict, set_optimizer_state_dict,
+    StateDictOptions, get_model_state_dict, get_optimizer_state_dict, set_model_state_dict, set_optimizer_state_dict,
 )
-from train.distributed import is_master, log
+from train.distributed import is_master, log, rank
 
 
 def _set_config_dtype(path, dtype):
@@ -58,9 +59,26 @@ def save_hf(model, args, tag):
     dist.barrier()
 
 
-def save_train_state(model, optim, global_step, args, tag):
-    """DCP-save the optimizer state (sharded, FSDP2-aware) + global_step next to the HF weights, so a
-    run can be resumed exactly. Model weights already live in the HF dir (save_hf)."""
+def _rank_state(cursor):
+    state = dict(cursor=cursor, cpu=torch.get_rng_state(), python=random.getstate())
+    if torch.cuda.is_initialized():
+        state["cuda"] = torch.cuda.get_rng_state()
+    if not dist.is_initialized():
+        return [state]
+    states = [None] * dist.get_world_size() if is_master() else None
+    dist.gather_object(state, states)
+    return states
+
+
+def restore_rng(state):
+    random.setstate(state["python"])
+    torch.set_rng_state(state["cpu"])
+    if "cuda" in state:
+        torch.cuda.set_rng_state(state["cuda"])
+
+
+def save_train_state(model, optim, global_step, args, tag, cursor=None):
+    """Save sharded optimizer and optional FP32 masters alongside per-rank stream state."""
     # NOTE: every early-return / skip here MUST be decided identically on all ranks. dcp.save and
     # get_optimizer_state_dict are COLLECTIVES: a per-rank try/except around them diverges the ranks
     # (the failing rank races ahead to the barrier while the others sit in the collective), which
@@ -73,9 +91,14 @@ def save_train_state(model, optim, global_step, args, tag):
     # unhandled cuda error" (a disguised CUDA OOM). Release the cache first to leave NCCL room.
     torch.cuda.empty_cache()
     osd = get_optimizer_state_dict(model, optim)  # collective on all ranks
-    dcp.save({"optim": osd}, checkpoint_id=os.path.join(out, "train_state"))
+    state = {"optim": osd}
+    if args.fp32_master:
+        state["master"] = get_model_state_dict(model)
+    dcp.save(state, checkpoint_id=os.path.join(out, "train_state"))
+    states = _rank_state(cursor)
     if is_master():
         os.makedirs(out, exist_ok=True)
+        torch.save(states, os.path.join(out, "rank_state.pt"))
         with open(os.path.join(out, "train_state.json"), "w") as f:
             json.dump({"global_step": global_step}, f)
     dist.barrier()
@@ -105,7 +128,7 @@ class _OptimizerLoadPlanner(dcp.DefaultLoadPlanner):
         super().set_up_planner(state_dict, metadata, is_coordinator)
 
 
-def load_train_state(model, optim, resume_dir):
+def load_train_state(model, optim, resume_dir, *, resume_state=None, fp32_master=False):
     """Restore optimizer state + global_step from a checkpoint dir. Returns the global_step to
     continue from, or 0 (warm restart, fresh optimizer) if the dir has only HF weights."""
     state_dir = os.path.join(resume_dir, "train_state")
@@ -116,21 +139,38 @@ def load_train_state(model, optim, resume_dir):
     osd = get_optimizer_state_dict(model, optim)  # template with the right structure
     expected_groups = [tuple(group["params"]) for group in osd["param_groups"]]
     planner = _OptimizerLoadPlanner()
-    dcp.load({"optim": osd}, checkpoint_id=state_dir, planner=planner)
+    state = {"optim": osd}
+    if fp32_master:
+        metadata = dcp.FileSystemReader(state_dir).read_metadata()
+        if any(key.startswith("master.") for key in metadata.state_dict_metadata):
+            state["master"] = get_model_state_dict(model)
+        else:
+            log("[resume] no FP32 master weights, using HF weights")
+    dcp.load(state, checkpoint_id=state_dir, planner=planner)
     if [tuple(group["params"]) for group in osd["param_groups"]] != expected_groups:
         raise ValueError("checkpoint optimizer parameter groups do not match the model")
+    if "master" in state:
+        set_model_state_dict(model, state["master"])
     set_optimizer_state_dict(model, optim, optim_state_dict=osd,
                              options=StateDictOptions(strict=not planner.missing))
     if planner.missing:
         log(f"[resume] starting fresh optimizer state for {', '.join(planner.missing)}")
     with open(meta) as f:
         gs = int(json.load(f)["global_step"])
+    path = os.path.join(resume_dir, "rank_state.pt")
+    if not os.path.exists(path):
+        log("[resume] legacy checkpoint without rank state, restarting text stream and RNG")
+    elif resume_state is not None:
+        states = torch.load(path, map_location="cpu", weights_only=True)
+        if dist.is_initialized() and len(states) != dist.get_world_size():
+            raise ValueError("checkpoint world size differs from current world size")
+        resume_state.update(states[rank()])
     log(f"[resume] restored optimizer + resumed at global_step={gs} from {resume_dir}")
     return gs
 
 
-def save_checkpoint(model, optim, global_step, args):
+def save_checkpoint(model, optim, global_step, args, cursor=None):
     """All ranks save weights first, then optional optimizer state in the same order."""
     tag = f"step_{global_step}"
     save_hf(model, args, tag)
-    save_train_state(model, optim, global_step, args, tag)
+    save_train_state(model, optim, global_step, args, tag, cursor)
