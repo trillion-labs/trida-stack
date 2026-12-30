@@ -73,6 +73,8 @@ def test_parse_rejects_bad_requests(body):
 @pytest.mark.parametrize("text,prompt_tokens,completion_tokens", [
     ("합계\n12,000원\n", 17, 4),
     ("", 9, 0),
+    ("", 9, 1),  # Stripping decoded whitespace can leave text empty even after generating a token.
+    (r"\frac{1}{2} \times 6 \times 14 = 42", 16, 26),
 ])
 def test_chat_response_preserves_text_and_sums_tokens(text, prompt_tokens, completion_tokens):
     out = serve_mac.chat_response("glm-ocr", text, prompt_tokens, completion_tokens)
