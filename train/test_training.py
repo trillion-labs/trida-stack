@@ -587,3 +587,52 @@ def test_build_model_rejects_mismatched_decision_head_dim(monkeypatch, tmp_path)
     monkeypatch.setattr(build, "is_hybrid_model_id", Mock(return_value=True))
     with pytest.raises(ValueError, match="head_dim"):
         build.build_model(args)
+
+
+@pytest.mark.parametrize("stock", [False, True], ids=["patched", "stock"])
+def test_multiturn_supervises_each_rendered_answer(stock):
+    from jinja2 import Environment
+    from train.data.text_sft_data import build_sample_multiturn
+
+    fixture = Path(__file__).resolve().parents[1] / "inference/zoro-1/mlx/tests/fixtures/trida_chat_template.jinja"
+    source = fixture.read_text()
+    if stock:
+        source = source.replace(" or (keep_all_reasoning is defined and keep_all_reasoning)", "")
+    template = Environment().from_string(source)
+
+    def encode(text, add_special_tokens=False):
+        return list(text.encode())
+
+    def render(messages, **kwargs):
+        return encode(template.render(messages=messages, **kwargs))
+
+    tok = SimpleNamespace(encode=encode, apply_chat_template=render, get_vocab=lambda: {})
+    messages = []
+    for j in range(4):
+        messages.extend([{"role": "user", "content": "same answer"},
+                         {"role": "assistant", "content": "same answer", "reasoning_content": f"step {j}"}])
+
+    sample = build_sample_multiturn(tok, {"messages": messages}, bd_size=4, keep_all_reasoning=True)
+    assert sample["turn_id"].unique().tolist() == [-1, 0, 1, 2, 3]
+    for j in range(4):
+        expected = "same answer<|im_end|>\n"
+        if not stock or j == 3:
+            expected = f"step {j}\n</think>\n\n" + expected
+        assert sample["labels"][sample["turn_id"] == j].tolist() == encode(expected)
+    assert (sample["labels"][sample["turn_id"] == -1] == -100).all()
+
+
+def test_multiturn_reports_unverified_turns_even_when_sample_is_dropped():
+    from train.data.text_sft_data import build_sample_multiturn
+
+    def encode(text, add_special_tokens=False):
+        return list(text.encode())
+
+    def render(messages, **kwargs):
+        # A length-dependent preamble makes all earlier prefix renders unstable.
+        return encode(str(len(messages)) + "".join(m["content"] for m in messages))
+
+    tok = SimpleNamespace(encode=encode, apply_chat_template=render, get_vocab=lambda: {})
+    messages = [{"role": role, "content": role} for role in ["user", "assistant"] * 2]
+    with pytest.warns(UserWarning, match="skipped 2 of 2 assistant turns"):
+        assert build_sample_multiturn(tok, {"messages": messages}, bd_size=4) is None

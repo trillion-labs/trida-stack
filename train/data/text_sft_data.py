@@ -14,6 +14,7 @@ import json
 import multiprocessing as mp
 import os
 import random
+import warnings
 
 import torch
 import torch.nn.functional as F
@@ -289,8 +290,9 @@ def build_sample_multiturn(tokenizer, example, bd_size, keep_all_reasoning=False
     reasoning renders ``<think>\\n\\n</think>``, whose ``\\n\\n`` token never matches the generation
     prompt's ``<think>\\n``; such turns are located by the turn header instead
     (``template(messages[:i_j]) + "<|im_start|>assistant\\n"``) and train with the empty think block.
-    Turns that still don't render as exact token prefixes of the full render are skipped (become
-    clean conditioning) rather than mis-supervised.
+    For stock ChatML templates that strip historical reasoning, retry unstable prefixes with a
+    trailing user message to render those turns as history. Only exact prefixes of the full
+    conversation are accepted. Report how many turns could not be located.
     """
     messages = example.get("messages") or example.get("conversations")
     if not messages:
@@ -347,19 +349,39 @@ def build_sample_multiturn(tokenizer, example, bd_size, keep_all_reasoning=False
     turn_id = torch.full((T,), -1, dtype=torch.long)
     header = None
 
+    def history_prefix(end):
+        # A later user query makes stock Qwen omit the thinking block from historical
+        # responses. Strip only the known ChatML rendering of that extra query.
+        query = {"role": "user", "content": "."}
+        try:
+            suffix = tokenizer.encode("<|im_start|>user\n.<|im_end|>\n", add_special_tokens=False)
+            history = render(messages[:end] + [query], tools_arg, False)
+        except Exception:
+            return None
+        if suffix and history[-len(suffix):] == suffix:
+            return history[:-len(suffix)]
+        return None
+
     gblk = 0
     n_turns = 0
     for j, (prefix, upto) in enumerate(spans):
         lp, lu = len(prefix), len(upto)
         # prefix stability: both incremental renders must be exact token prefixes of `full`
-        if lu > T or full[:lu] != upto:
-            continue
-        if lp >= lu or full[:lp] != prefix:
+        historical = full[:lu] != upto
+        if historical:
+            upto = history_prefix(asst_idxs[j] + 1)
+            if not upto or full[:len(upto)] != upto:
+                continue
+            lu = len(upto)
+        if historical or lp >= lu or full[:lp] != prefix:
             if header is None:
                 header = tokenizer.encode("<|im_start|>assistant\n", add_special_tokens=False)
             try:
-                base = render(messages[: asst_idxs[j]], tools_arg, False)
+                base = (history_prefix(asst_idxs[j]) if historical else
+                        render(messages[: asst_idxs[j]], tools_arg, False))
             except Exception:
+                continue
+            if base is None:
                 continue
             lp = len(base) + len(header)
             if lp >= lu or full[: len(base)] != base or full[len(base):lp] != header:
@@ -372,6 +394,9 @@ def build_sample_multiturn(tokenizer, example, bd_size, keep_all_reasoning=False
         gblk += int(within.max().item()) + 1
         n_turns += 1
 
+    if n_turns < len(spans):
+        warnings.warn(f"Multi-turn training skipped {len(spans) - n_turns} of {len(spans)} assistant "
+                      "turns because their token boundaries could not be verified.", stacklevel=2)
     if counts:
         labels[ids == image_pad_id(tokenizer)] = -100  # image tokens are never prediction targets
     if n_turns == 0 or int((labels != -100).sum()) == 0:
