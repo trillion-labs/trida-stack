@@ -76,7 +76,7 @@ propcache==0.5.4
     # via
     #   aiohttp
     #   yarl
-pyarrow==25.0.1
+pyarrow==26.0.1
     # via datasets
 python-dateutil==2.9.0.post0
     # via pandas
