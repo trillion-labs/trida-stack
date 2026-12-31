@@ -88,8 +88,11 @@ class TridaFCHandler(QwenFCHandler):
         try:
             tok = self._trida_tokenizer()
             tools = [{"type": "function", "function": f} for f in function] if function else None
+            # The model was trained with the reasoning of every earlier assistant turn kept in the dialogue;
+            # the template drops reasoning before the last user query unless keep_all_reasoning is set.
+            keep = os.environ.get("TRIDA_BFCL_KEEP_ALL_REASONING", "1") != "0"
             prompt = tok.apply_chat_template(
-                messages, tools=tools, add_generation_prompt=True, tokenize=False)
+                messages, tools=tools, add_generation_prompt=True, tokenize=False, keep_all_reasoning=keep)
             # the Qwen3.5 template already opens the reasoning block; don't add a second one
             head = prompt.rstrip()
             return head + "\n" if head.endswith("<think>") else prompt + "<think>\n"
