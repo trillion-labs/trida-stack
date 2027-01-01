@@ -30,10 +30,14 @@ weights is written to $TRIDA_SHAPED_DIR (default ~/.cache/trida/sglang) and serv
 Dependency seam: causal and self-spec wrap the diffusion-serving SGLang backend (sglang/README.md). Point
 SGLANG_PYTHON at the interpreter that has it installed (defaults to current python). decide runs on stock SGLang
 instead: DECIDE_PYTHON names that interpreter (defaults to current python).
+
+Network: the server listens on 127.0.0.1. For causal / self-spec any other --host needs a key in $API_KEY, because
+SGLang lets every caller replace the model's weights when no key is set (README.md, Network access).
 """
 import argparse
 import hashlib
 import importlib.util
+import ipaddress
 import json
 import os
 import shlex
@@ -62,6 +66,33 @@ MODES = {
 DECIDE_MODE = "decide"
 # Options serve_decide.py has no equivalent for.
 NOT_FOR_DECIDE = ("tp", "max_running", "cuda_graph_bs", "dtype", "config", "reasoning_parser")
+
+
+# Starts SGLang with the key from $API_KEY: read inside the process, so the key is not in the process list, and removed
+# from the environment its workers inherit.
+LAUNCH_WITH_KEY = ("import os, runpy, sys; sys.argv.append('--api-key=' + os.environ.pop('API_KEY')); "
+                   "runpy.run_module('sglang.launch_server', run_name='__main__', alter_sys=True)")
+
+
+def is_loopback(host):
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return host == "localhost"
+
+
+def network_error(args, key):
+    """Why these options would expose the server, or None."""
+    for flag in (a.split("=", 1)[0] for a in args.passthrough):
+        if flag.startswith("--ho") and "--host".startswith(flag):   # argparse accepts abbreviations; the last one wins
+            return "set the address with serve.py --host, not after --"
+    if args.mode == DECIDE_MODE:
+        return None   # serve_decide.py has its own HTTP server, without SGLang's management endpoints
+    if key and not (key.isascii() and key.isprintable() and " " not in key):
+        return "API_KEY must be printable ASCII without spaces"
+    if not key and not is_loopback(args.host):
+        return f"--host {args.host} is not a loopback address: set API_KEY, or keep --host 127.0.0.1"
+    return None
 
 
 def _shape_tool():
@@ -164,13 +195,13 @@ def build_decide_command(args):
             "--port", str(args.port), "--mem-fraction", str(args.mem_fraction)] + args.passthrough
 
 
-def build_command(args):
+def build_command(args, key=None):
     if args.mode == DECIDE_MODE:
         return build_decide_command(args)
     algo, cfg_name, extra = MODES[args.mode]
     python = os.environ.get("SGLANG_PYTHON", sys.executable)
     cmd = [
-        python, "-m", "sglang.launch_server",
+        python, *(["-c", LAUNCH_WITH_KEY] if key else ["-m", "sglang.launch_server"]),
         "--model-path", args.model,
         "--trust-remote-code",
         "--tp-size", str(args.tp),
@@ -202,7 +233,8 @@ def main():
                     help="decode mode (default self-spec, b15_g8); decide serves typed decisions and chat "
                          "(serve_decide.py)")
     ap.add_argument("--port", type=int, default=30000)
-    ap.add_argument("--host", default="0.0.0.0")
+    ap.add_argument("--host", default="127.0.0.1",
+                    help="bind address (default 127.0.0.1); causal / self-spec need $API_KEY for a non-loopback one")
     ap.add_argument("--tp", type=int, default=1, help="tensor-parallel size (1 = one full model per GPU)")
     ap.add_argument("--mem-fraction", type=float, default=0.8)
     ap.add_argument("--max-running", type=int, default=32)
@@ -227,6 +259,10 @@ def main():
         ignored = ["--" + d.replace("_", "-") for d in NOT_FOR_DECIDE if getattr(args, d) != ap.get_default(d)]
         if ignored:
             ap.error(f"--mode decide does not support {', '.join(ignored)} (see serve_decide.py --help)")
+    key = os.environ.get("API_KEY")
+    problem = network_error(args, key)
+    if problem:
+        ap.error(problem)
     if args.model is None and args.mode == DECIDE_MODE:
         args.model = os.environ.get("TRIDA_DECIDE_MODEL")   # Zoro-1 carries decision_head.pt, so the default works too
     if args.model is None:
@@ -236,7 +272,9 @@ def main():
         args.model = for_sglang(args.model)
     elif args.mode == DECIDE_MODE and not args.dry_run:
         args.model = str(local_checkpoint(args.model))   # serve_decide.py reads the decision head from disk
-    cmd = build_command(args)
+    cmd = build_command(args, key)
+    if key and args.mode in MODES:
+        print("[serve] note: API_KEY is set: requests must send 'Authorization: Bearer <key>'", flush=True)
     print("[serve]", " ".join(shlex.quote(c) for c in cmd), flush=True)
     if args.dry_run:
         return

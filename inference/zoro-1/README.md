@@ -95,6 +95,33 @@ python serve.py /path/to/local/zoro-1 --port 30000   # a local copy
 
 Optional `--reasoning-parser qwen3` (or `deepseek-r1`) makes the *server* split the `<think>…</think>` trace, returning `message.reasoning_content` and a clean `message.content`.
 
+### Network access
+
+`serve.py` listens on `127.0.0.1`, so only this machine can reach the API. From another machine, an SSH tunnel needs no
+change on the server:
+
+```bash
+ssh -N -L 30000:127.0.0.1:30000 <server>
+```
+
+To listen on the network, or inside a container with a published port, `causal` and `self-spec` need a key:
+
+```bash
+export API_KEY="$(openssl rand -hex 32)"
+python serve.py --host 0.0.0.0 --port 30000
+```
+
+- Clients then send `Authorization: Bearer <key>`. `chat.py`, `eval.py` and the notebook send no key, so use them
+  against a server without one (through the tunnel if it is remote). An `API_KEY` already exported in your shell also
+  turns the check on; `serve.py` prints a note when it does.
+- **Give the key only to people you trust with the server.** It also opens SGLang's management endpoints, which can
+  replace the model's weights. For anyone else, put a reverse proxy that forwards only `/v1/chat/completions` and
+  `/v1/models` in front.
+- The key is not in the process list, but SGLang writes it to its startup log, so keep that output (and the `--log`
+  file) private.
+- `--mode decide` has no key. It listens on `127.0.0.1` too; with another `--host`, let only trusted clients reach the
+  port.
+
 **Chat:**
 
 ```bash

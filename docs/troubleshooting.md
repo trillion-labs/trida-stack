@@ -56,6 +56,10 @@ patched backend and set `SGLANG_PYTHON` to its Python: [SGLang recipe](../infere
 `--mode decide` needs a checkpoint trained for decisions, such as `trillionlabs/Zoro-1`. Use `--mode self-spec` for a
 chat-only checkpoint.
 
+**`--host ... is not a loopback address: set API_KEY, or keep --host 127.0.0.1`**
+
+`serve.py` needs a key before it listens to other machines: [Network access](../inference/zoro-1/README.md#network-access).
+
 **`SERVE_HOST=... is not a loopback address: set API_KEY, or keep SERVE_HOST=127.0.0.1`**
 
 The vLLM script needs a key before it listens to other machines:

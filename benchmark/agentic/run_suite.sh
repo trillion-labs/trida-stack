@@ -198,7 +198,7 @@ for i in "${!GPUS[@]}"; do
     LOGREQ=()   # CAPTURE_EMPTY: the raw text of every reply, one dir per replica (SGLang names its file by host)
     [ "${CAPTURE_EMPTY:-0}" = 1 ] && LOGREQ=(--log-requests --log-requests-level 3 --log-requests-format json
                                             --log-requests-target "$OUT/request_logs/g$g")
-    CUDA_VISIBLE_DEVICES=$g SGLANG_PYTHON="$SGLANG_PYTHON" "$SGLANG_PYTHON" "$REPO/inference/zoro-1/serve.py" \
+    API_KEY="" CUDA_VISIBLE_DEVICES=$g SGLANG_PYTHON="$SGLANG_PYTHON" "$SGLANG_PYTHON" "$REPO/inference/zoro-1/serve.py" \
         "${SARGS[@]}" --port "$p" -- "$MODEL" "${PASS[@]}" "${LOGREQ[@]}" > "$OUT/server_g$g.log" 2>&1 &
     PIDS+=($!); UPS="${UPS:+$UPS,}http://127.0.0.1:$p"
     [ "$i" -eq 0 ] && wait_health "http://127.0.0.1:$p" "$!" "$OUT/server_g$g.log" 120
