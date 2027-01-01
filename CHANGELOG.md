@@ -31,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   interface. To serve other machines, set `SERVE_HOST=<address>` and `API_KEY` (clients send
   `Authorization: Bearer <key>`), or use an SSH tunnel; a non-loopback `SERVE_HOST` without a key exits 2. The key
   covers vLLM's `/v1` routes, not all of them (`inference/zoro-1/vllm/README.md`, Network access).
+- **Breaking** for remote clients: `inference/zoro-1/serve.py` and `serve_decide.py` listen on `127.0.0.1` instead of
+  every interface. SGLang before 1.0.0 lets anyone who can reach a server without a key read or replace the model's
+  weights (CVE-2026-15978). To serve other machines in `causal` or `self-spec` mode, pass `--host <address>` and set
+  `API_KEY`, or use an SSH tunnel; without a key `serve.py` exits 2 (`inference/zoro-1/README.md`, Network access).
 - `CONTRIBUTING.md`: a quick setup without a GPU, from a fork, with the packages CI installs. The GravityOCR
   `setup.sh` tests skip on bash older than 4 (macOS) instead of failing; Linux CI still runs them.
 - `CONTRIBUTING.md`: the push guard is for clones of the internal repository only. Contributors who followed the old

@@ -387,7 +387,7 @@ finding into a decision that comes back around.
     executing it still needs trust_remote_code. The repository passes it when a user asks
     for it (train --trust_remote_code), and hard-codes it only in internal tools that load
     our own Trida checkpoints: benchmark/serving/serve_trida_openai.py:210-212 and the
-    zoro-1 serving launchers (inference/zoro-1/serve.py:173 and the vllm/ scripts), which
+    zoro-1 serving launchers (inference/zoro-1/serve.py:206 and the vllm/ scripts), which
     pass --trust-remote-code to SGLang or vLLM. Nothing here calls
     generate(custom_generate=...).
   evidence: >-
@@ -677,6 +677,50 @@ finding into a decision that comes back around.
     serve_decide.py registers its own route and reads only enable_thinking from
     chat_template_kwargs; vllm_decide_engine.py uses AsyncLLM without vLLM's API server.
   follow_up: shares the vLLM upgrade above; this one needs 0.34.0 or later
+  approver: usik-luke-trl
+  expires: 2027-06-30
+
+- id: GHSA-cpqq-22v3-2wfm
+  aliases: [CVE-2026-15978]
+  component: sglang
+  status: affected
+  reason: >-
+    SGLang's weight-transfer endpoints read or replace the model's weights, and need no
+    credential on a server started without keys. Fixed in 1.0.0. The inference/gravityocr/
+    server environment pins 0.5.10, and its self-spec patch has not been ported to 1.x.
+  mitigation: >-
+    serve.sh gives SGLang a fresh random admin key on every start, and the patch makes every
+    tokenizer worker enforce it, so the five endpoints refuse every caller, API_KEY holders
+    included. serve.sh binds 127.0.0.1 by default and refuses another address without
+    API_KEY.
+  evidence: >-
+    All five endpoints in the advisory are AuthLevel.ADMIN_OPTIONAL in v0.5.10
+    (srt/entrypoints/http_server.py), and utils/auth.py decide_request_auth() accepts only
+    the admin key there once one is set. PYSEC-2026-2286 records the H100 check: every
+    ADMIN_OPTIONAL route answered 401 with no key, a wrong key and the API key.
+    The Zoro-1 backend (HybridDiffusion @ 6ca547a) has the same endpoints, but it is built
+    from source and not scanned: inference/zoro-1/serve.py binds 127.0.0.1 and refuses
+    another address without API_KEY. inference/zoro-1/serve_decide.py runs SGLang in process,
+    without its HTTP server.
+  follow_up: Lifts when the self-spec patch is ported to SGLang 1.x.
+  approver: usik-luke-trl
+  expires: 2027-03-31
+
+- id: GHSA-r8xv-p3w3-58q4
+  aliases: [GHSA-jx7q-p32r-7wx8, CVE-2026-15977, CVE-2026-105245]
+  component: sglang
+  status: not_affected
+  reason: >-
+    /server_info and /get_server_info return the configured API keys. Fixed in 1.0.0. The
+    inference/gravityocr/ server environment pins 0.5.10, but its patch blanks the secrets.
+  evidence: >-
+    gravityocr_selfspec.patch adds redact_server_args() (srt/utils/auth.py), which blanks
+    api_key, admin_api_key and ssl_keyfile_password in both endpoints and in the scheduler's
+    internal state. The native gRPC server named in the advisory cannot be turned on:
+    serve.sh's EXTRA_ARGS allowlist has no gRPC option.
+    The Zoro-1 backend (HybridDiffusion @ 6ca547a), not scanned, does return its key, but only
+    to callers that already sent it: serve.py sets no separate admin key.
+  follow_up: Lifts when the self-spec patch is ported to SGLang 1.x.
   approver: usik-luke-trl
   expires: 2027-06-30
 ```

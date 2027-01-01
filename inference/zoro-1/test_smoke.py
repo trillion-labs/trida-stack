@@ -81,6 +81,96 @@ def test_build_decide_command_host_passthrough_and_python():
     assert cmd[cmd.index("--host") + 1] == "127.0.0.1"
     assert cmd[-len(flags):] == flags
 
+def _main(monkeypatch, *argv, key=None):
+    monkeypatch.delenv("API_KEY", raising=False)
+    if key is not None:
+        monkeypatch.setenv("API_KEY", key)
+    monkeypatch.setattr(sys, "argv", ["serve.py", "/ckpt", "--dry-run", *argv])
+    serve.main()
+
+
+def test_listens_on_loopback_by_default(monkeypatch, capsys):
+    for mode in ("self-spec", "causal", "decide"):
+        _main(monkeypatch, "--mode", mode)
+        assert "--host 127.0.0.1 " in capsys.readouterr().out, mode
+
+
+def test_sglang_refuses_the_network_without_a_key(monkeypatch, capsys):
+    import pytest
+    for host in ("0.0.0.0", "::", "10.0.0.5", "gpu-box", "127.0.0.1.example.com", ""):
+        for key in (None, ""):
+            with pytest.raises(SystemExit) as stop:
+                _main(monkeypatch, "--host", host, key=key)
+            assert stop.value.code == 2, host
+            assert "API_KEY" in capsys.readouterr().err
+    for host in ("127.0.0.1", "127.0.0.2", "::1", "localhost"):
+        _main(monkeypatch, "--host", host)
+
+
+def test_host_cannot_bypass_the_check_as_an_extra_flag(monkeypatch, capsys):
+    import pytest
+    for extra in (["--host", "0.0.0.0"], ["--host=0.0.0.0"], ["--hos", "0.0.0.0"]):
+        monkeypatch.setattr(sys, "argv", ["serve.py", "--dry-run", "--", "/ckpt", *extra])
+        with pytest.raises(SystemExit) as stop:
+            serve.main()
+        assert stop.value.code == 2, extra
+        assert "serve.py --host" in capsys.readouterr().err
+
+
+def test_key_allows_the_network_and_is_never_printed(monkeypatch, capsys):
+    _main(monkeypatch, "--host", "0.0.0.0", key="s3cret-key")
+    out = capsys.readouterr()
+    assert "--host 0.0.0.0 " in out.out
+    assert "s3cret-key" not in out.out + out.err
+
+
+def test_unusable_key_is_refused(monkeypatch, capsys):
+    import pytest
+    for key in ("two words", "line\nbreak", "키"):
+        with pytest.raises(SystemExit) as stop:
+            _main(monkeypatch, key=key)
+        assert stop.value.code == 2
+        assert key not in capsys.readouterr().err
+
+
+def test_key_reaches_sglang_but_not_the_command_line_or_environment(tmp_path):
+    """Run the real launch command against a stand-in sglang that starts a child process, as SGLang does."""
+    import json
+    import os
+    import subprocess
+    pkg = tmp_path / "sglang"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text("")
+    (pkg / "launch_server.py").write_text(
+        "import json, multiprocessing, os, sys\n"
+        "def child(q): q.put(os.environ.get('API_KEY'))\n"
+        "if __name__ == '__main__':\n"
+        "    ctx = multiprocessing.get_context('spawn'); q = ctx.Queue()\n"
+        "    p = ctx.Process(target=child, args=(q,)); p.start(); in_child = q.get(timeout=60); p.join()\n"
+        "    print(json.dumps({'argv': sys.argv[1:], 'env': os.environ.get('API_KEY'), 'child': in_child}))\n")
+    for key in ("-starts-with-a-dash", None):
+        env = {k: v for k, v in os.environ.items() if k not in ("API_KEY", "SGLANG_PYTHON")}
+        env["PYTHONPATH"] = str(tmp_path)
+        cmd = serve.build_command(Args(mode="causal"), key=key)
+        assert not any("starts-with" in c for c in cmd)
+        if key:
+            env["API_KEY"] = key
+        run = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=120)
+        assert run.returncode == 0, run.stderr
+        got = json.loads(run.stdout)
+        assert got["env"] is None and got["child"] is None
+        assert [a for a in got["argv"] if a.startswith("--api-key")] == ([f"--api-key={key}"] if key else [])
+        assert got["argv"][:2] == ["--model-path", "dummy/model"]
+
+
+def test_decide_says_it_has_no_key_when_it_leaves_loopback(capsys):
+    import serve_decide
+    serve_decide.warn_if_exposed("127.0.0.1")
+    assert capsys.readouterr().err == ""
+    serve_decide.warn_if_exposed("0.0.0.0")
+    assert "no API key" in capsys.readouterr().err
+
+
 def test_decide_refuses_flags_it_would_ignore(monkeypatch, capsys):
     import pytest
     for flag, value in [("--tp", "2"), ("--dtype", "float16"), ("--max-running", "8"), ("--cuda-graph-bs", "1"),

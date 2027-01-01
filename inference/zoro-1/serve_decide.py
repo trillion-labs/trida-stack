@@ -29,6 +29,7 @@ import asyncio
 import json
 import os
 import re
+import sys
 import time
 import uuid
 
@@ -306,11 +307,17 @@ def create_app(engine, cancel_disconnected_decisions=False):
     return app
 
 
+def warn_if_exposed(host):
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        print(f"[serve_decide] note: listening on {host}, and this server has no API key: let only trusted clients "
+              "reach the port", file=sys.stderr, flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("model", nargs="?", default=os.environ.get("TRIDA_DECIDE_MODEL"),
                     help="decision checkpoint directory (with decision_head.pt or jev_head.pt); default $TRIDA_DECIDE_MODEL")
-    ap.add_argument("--host", default="0.0.0.0")
+    ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=30001)
     ap.add_argument("--mem-fraction", type=float, default=0.8)
     ap.add_argument("--context-length", type=int, default=16384)
@@ -323,6 +330,7 @@ def main():
     a = ap.parse_args()
     if not a.model:
         ap.error("give a decision checkpoint (positional) or set TRIDA_DECIDE_MODEL")
+    warn_if_exposed(a.host)
     import uvicorn
 
     from decide_engine import DecideEngine
